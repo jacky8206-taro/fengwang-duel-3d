@@ -27,29 +27,44 @@ window.FWSW = new Promise(function (done) {
 <link rel="stylesheet" href="style.css?v=3d4">
 <link rel="stylesheet" href="duelfx.css?v=1214nofx">
 <link rel="stylesheet" href="theme.css?v=1206th1">
-<link rel="stylesheet" href="b3d.css?v=3d17">
+<link rel="stylesheet" href="b3d.css?v=3d18">
+<link rel="stylesheet" href="lobby3d.css?v=lb1">
 </head>
 <body>
 <div id="bg"><i class="r1"></i><i class="r2"></i></div>
 
 <!-- 大廳 -->
-<section id="lobby" class="screen on">
+<section id="lobby" class="screen on lob3">
+  <div class="lbg" aria-hidden="true"></div>
+  <div class="lfig" aria-hidden="true"><img class="lfig-sh" src="lob_chibi_shadow.webp" alt="" onerror="this.remove()"><img class="lfig-im" src="lob_chibi.webp" alt="" onerror="this.parentNode.classList.add('none')"></div>
   <div class="ltools"><button class="btn dark sm" id="bRank">排行榜</button><button class="btn dark sm" id="bLook">外觀</button><button class="btn dark sm" id="bLSet" aria-expanded="false" aria-controls="lobbySet">設定</button><button class="btn dark sm" id="bHelp">規則說明</button><div class="lset" id="lobbySet" hidden></div></div>
-  <div class="crest">
-    
-    <h1 class="logo"><img src="ui_logo.webp" alt="封王決鬥"></h1>
-    <div class="rule"></div>
-    <p class="tag">三分鐘一局，巨爽巨解壓。</p>
+  <div class="lprof">
+    <i class="lcrest" aria-hidden="true"></i>
+    <div class="lpinfo"><label class="lnick" title="修改暱稱"><input id="nick" maxlength="8" placeholder="決鬥者" aria-label="暱稱"><i class="lpen" aria-hidden="true"></i></label><div class="acct" id="acct"></div></div>
   </div>
   <div class="panel" id="menuMain">
-    <div class="acct" id="acct"></div>
-    <label class="fld"><span>暱稱</span><input id="nick" maxlength="8" placeholder="決鬥者"></label>
-    <div class="deckrow"><i class="ico ic-deck"></i><div class="dkinfo"><small>使用牌組</small><b id="deckName">封王預設牌組</b><em id="deckN">40 張</em></div><button class="btn blue" id="bDeck">編輯牌組</button><button class="btn dark" id="bDeckCode">代碼</button></div>
-    <div class="lsec"><div class="lsec-h"><span>單人練習</span></div><div class="airow"><button class="btn big" id="bAI">電腦練習</button><button class="btn big teal" id="bTutor">新手教學</button></div>
-    <div class="aidiffrow" id="aiDiffRow" role="group" aria-label="選擇電腦難度"><span>電腦難度</span><div class="aidiffbtns"><button type="button" data-diff="easy" title="出牌較寬鬆、較少連鎖打斷，適合新手練習">輕鬆</button><button type="button" data-diff="normal" class="on" title="均衡攻防與連鎖反應，適合日常練習">標準</button><button type="button" data-diff="hard" title="優先清後台、精準斬殺與嚴密手坑反制">困難</button></div></div>
-    <label class="aideckrow"><span>電腦牌組</span><select id="aiDeckSel" aria-label="選擇電腦對手牌組"></select></label></div>
-    <div class="lsec"><div class="lsec-h"><span>連線對戰</span></div><div class="hostrow"><button class="btn big" id="bHost">建立房間</button><button class="btn big blue" id="bPublic">公開大廳</button></div>
-    <div class="joinrow"><input id="code" maxlength="4" placeholder="房號" autocomplete="off" autocapitalize="characters"><button class="btn" id="bJoin">加入房間</button></div></div>
+    <div class="crest">
+      <h1 class="logo"><img src="ui_logo.webp" alt="封王決鬥"></h1>
+      <img class="lver" src="lob_ver.webp" alt="老機台全面啟動・齒輪街決戰">
+    </div>
+    <div class="lmenu">
+      <button type="button" class="lbtn solo" id="bSolo"><span><b>電腦練習</b><small>SOLO DUEL</small></span></button>
+      <button type="button" class="lbtn online" id="bOnline"><span><b>連線對戰</b><small>ONLINE DUEL</small></span></button>
+      <button type="button" class="lbtn deck" id="bDeck"><span><b>編輯牌組</b><small>DECK EDITOR</small></span></button>
+      <button type="button" class="lbtn tutor" id="bTutor"><span><b>新手教學</b><small>TUTORIAL</small></span></button>
+    </div>
+    <div class="deckrow"><i class="ico ic-deck"></i><div class="dkinfo"><small>使用牌組</small><b id="deckName">封王預設牌組</b></div><em id="deckN">40 張</em><button type="button" class="ldcode" id="bDeckCode">代碼</button></div>
+    <div class="lsheet" id="soloSheet" hidden><div class="lsh-in">
+      <div class="lsh-h"><b>電腦練習</b><button type="button" class="lsh-x" aria-label="關閉">✕</button></div>
+      <div class="aidiffrow" id="aiDiffRow" role="group" aria-label="選擇電腦難度"><span>電腦難度</span><div class="aidiffbtns"><button type="button" data-diff="easy" title="出牌較寬鬆、較少連鎖打斷，適合新手練習">輕鬆</button><button type="button" data-diff="normal" class="on" title="均衡攻防與連鎖反應，適合日常練習">標準</button><button type="button" data-diff="hard" title="優先清後台、精準斬殺與嚴密手坑反制">困難</button></div></div>
+      <label class="aideckrow"><span>電腦牌組</span><select id="aiDeckSel" aria-label="選擇電腦對手牌組"></select></label>
+      <button class="btn big" id="bAI">開始對戰</button>
+    </div></div>
+    <div class="lsheet" id="onlineSheet" hidden><div class="lsh-in">
+      <div class="lsh-h"><b>連線對戰</b><button type="button" class="lsh-x" aria-label="關閉">✕</button></div>
+      <div class="hostrow"><button class="btn big" id="bHost">建立房間</button><button class="btn big blue" id="bPublic">公開大廳</button></div>
+      <div class="joinrow"><input id="code" maxlength="4" placeholder="房號" autocomplete="off" autocapitalize="characters"><button class="btn" id="bJoin">加入房間</button></div>
+    </div></div>
   </div>
   <div class="panel" id="menuRoom" hidden>
     <div class="roomlbl">房號</div>
@@ -199,13 +214,13 @@ window.FWSW = new Promise(function (done) {
 <script src="ai.js?v=1211dec1"></script>
 <script src="duelfx.js?v=3d7"></script>
 <script src="audio.js?v=1207ux2"></script>
-<script src="app.js?v=3d17"></script>
+<script src="app.js?v=3d18"></script>
 <script src="theme.js?v=1206sl1"></script>
 <script src="deck.js?v=1211dec1"></script>
 <script src="gallery.js?v=1211dec1"></script>
 <script src="replay.js?v=1211sp1"></script>
 <script src="tutor.js?v=1207ux2"></script>
-<script src="orbit.js?v=1207ux2"></script>
+<script src="lobby3d.js?v=lb1"></script>
 <script src="pwa.js?v=1207ux2"></script>
 <script type="importmap">{"imports":{"three":"./lib/three/build/three.module.min.js","three/addons/":"./lib/three/examples/jsm/"}}</script>
 <script type="module" src="board3d.js?v=3d17"></script>

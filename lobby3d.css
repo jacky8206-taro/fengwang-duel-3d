@@ -1,0 +1,118 @@
+/* 封王決鬥 3D 版首頁（齒輪城鎮・老機台全面啟動）
+   以 iPhone 18 Pro 橫向（約 874 × 402）一頁放完、不捲動為主；更大的螢幕等比放大 */
+#lobby.lob3{
+  --sl:max(14px,env(safe-area-inset-left,0px));--sr:max(14px,env(safe-area-inset-right,0px));
+  --st:max(8px,env(safe-area-inset-top,0px));--sb:max(8px,env(safe-area-inset-bottom,0px));
+  --U:clamp(.75px,min(calc(100dvh / 402),calc(100vw / 874)),2.4px);
+  display:block;padding:0;overflow:hidden;height:100dvh;min-height:0;
+  font-family:"Noto Serif TC",serif;color:#f6e7c4;
+}
+#lobby.lob3.on{display:block}
+body:has(#lobby.lob3.on) #bg{display:none}
+#lobby.lob3 #orbit{display:none!important}
+#lobby.lob3>*:not(#z){position:absolute;z-index:2}
+/* 背景與人偶 */
+#lobby.lob3 .lbg{inset:0;z-index:0;background:#120b08 url(lob_bg.webp) center/cover no-repeat}
+#lobby.lob3 .lbg::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,6,4,.78) 0%,rgba(10,6,4,.45) 34%,rgba(10,6,4,0) 52%),linear-gradient(0deg,rgba(8,5,3,.55),rgba(8,5,3,0) 30%)}
+#lobby.lob3 .lfig{z-index:1;right:calc(var(--sr) - 10px);bottom:0;height:calc(100% - 46 * var(--U));width:min(58vw,calc(100dvh * 1.15));pointer-events:none}
+#lobby.lob3 .lfig img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:right bottom}
+#lobby.lob3 .lfig-im{filter:drop-shadow(0 calc(10 * var(--U)) calc(18 * var(--U)) rgba(0,0,0,.55));animation:lfigIn .9s cubic-bezier(.2,1.2,.3,1) both}
+@keyframes lfigIn{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#lobby.lob3 .lfig-im{animation:none}}
+/* 左上：玩家名牌 */
+#lobby.lob3 .lprof{left:var(--sl);top:var(--st);display:flex;align-items:center;height:calc(44 * var(--U));padding-right:calc(18 * var(--U));gap:calc(6 * var(--U))}
+#lobby.lob3 .lprof::before{content:"";position:absolute;left:calc(16 * var(--U));right:0;top:calc(5 * var(--U));bottom:calc(5 * var(--U));z-index:-1;border:solid transparent;border-width:0 calc(16 * var(--U)) 0 calc(24 * var(--U));border-image:url(lob_nameplate.webp) 0 80 0 120 fill / 0 calc(16 * var(--U)) 0 calc(24 * var(--U)) stretch;background:linear-gradient(90deg,rgba(20,12,8,.0),rgba(20,12,8,0))}
+#lobby.lob3 .lcrest{flex:none;width:calc(40 * var(--U));height:calc(44 * var(--U));background:url(lob_crest.webp) center/contain no-repeat,radial-gradient(circle,#3a2614 0 55%,transparent 56%)}
+#lobby.lob3 .lpinfo{display:flex;flex-direction:column;justify-content:center;gap:calc(1 * var(--U));min-width:0}
+#lobby.lob3 .lnick{display:flex;align-items:center;gap:calc(4 * var(--U));cursor:text}
+#lobby.lob3 #nick{width:calc(96 * var(--U));min-height:0;height:calc(20 * var(--U));padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none;color:#fff1cf;font:900 calc(14.5 * var(--U))/1 "Noto Serif TC",serif;letter-spacing:.06em;text-shadow:0 1px 3px #000}
+#lobby.lob3 #nick::placeholder{color:#fff1cf;opacity:1}
+#lobby.lob3 #nick:focus{outline:none;border-bottom:1px solid rgba(243,201,105,.7)}
+#lobby.lob3 .lpen{flex:none;width:calc(11 * var(--U));height:calc(11 * var(--U));background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9c877' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3C/svg%3E")}
+#lobby.lob3 .acct{display:flex;align-items:center;gap:calc(5 * var(--U));margin:0;padding:0;background:none;border:0;min-height:0;font-size:calc(10.5 * var(--U))}
+#lobby.lob3 .acct .acct-note{display:none}
+#lobby.lob3 .acct .btn{min-height:0;height:auto;padding:0;border:0;border-image:none!important;background:none!important;box-shadow:none;color:#efe1c0;font:700 calc(10.5 * var(--U))/1.3 "Noto Serif TC",serif;letter-spacing:.04em;display:inline-flex;align-items:center;gap:calc(4 * var(--U))}
+#lobby.lob3 .acct .btn:hover{color:#fff}
+#lobby.lob3 .acct .g-ico{width:calc(11 * var(--U));height:calc(11 * var(--U));margin:0}
+#lobby.lob3 .acct-pic{width:calc(15 * var(--U));height:calc(15 * var(--U));border-radius:50%}
+#lobby.lob3 .acct-who{display:flex;gap:calc(4 * var(--U));align-items:baseline}
+#lobby.lob3 .acct-who b{font-size:calc(10.5 * var(--U));color:#efe1c0}
+#lobby.lob3 .acct-who small{font-size:calc(9 * var(--U));opacity:.65}
+#lobby.lob3 .acct #bLogout{opacity:.75;text-decoration:underline}
+/* 右上：圖示列 */
+#lobby.lob3>.ltools{top:var(--st);right:var(--sr);left:auto;display:flex;gap:0;align-items:flex-start;flex-wrap:nowrap;width:auto}
+#lobby.lob3 .ltools>.btn{position:relative;flex:none;width:calc(50 * var(--U));min-width:0;height:calc(46 * var(--U));min-height:0;margin:0;padding:calc(28 * var(--U)) 0 0;border:0!important;border-image:none!important;border-radius:0;background:none!important;box-shadow:none;color:#f3dfae;font:700 calc(10 * var(--U))/1.2 "Noto Serif TC",serif;letter-spacing:.04em;text-shadow:0 1px 3px #000;white-space:nowrap}
+#lobby.lob3 .ltools>.btn+.btn::after{content:"";position:absolute;left:0;top:calc(9 * var(--U));height:calc(26 * var(--U));width:1px;background:linear-gradient(transparent,rgba(233,200,119,.35),transparent)}
+#lobby.lob3 .ltools>.btn::before{content:"";position:absolute;left:50%;top:calc(2 * var(--U));width:calc(26 * var(--U));height:calc(26 * var(--U));transform:translateX(-50%);background:center/contain no-repeat;filter:drop-shadow(0 2px 3px rgba(0,0,0,.7));transition:transform .15s}
+#lobby.lob3 .ltools>.btn:hover::before{transform:translateX(-50%) scale(1.1)}
+#lobby.lob3 .ltools>.btn:active::before{transform:translateX(-50%) scale(.92)}
+#lobby.lob3 #bRank::before{background-image:url(lob_ic_rank.webp)}
+#lobby.lob3 #bReplay::before{background-image:url(lob_ic_replay.webp)}
+#lobby.lob3 #bGallery::before{background-image:url(lob_ic_gallery.webp)}
+#lobby.lob3 #bLook::before{background-image:url(lob_ic_look.webp)}
+#lobby.lob3 #bHelp::before{background-image:url(lob_ic_help.webp)}
+#lobby.lob3 #bLSet::before{background-image:url(lob_ic_set.webp)}
+#lobby.lob3 .ltools #bLSet.on{filter:brightness(1.3)}
+#lobby.lob3 .ltools .lset{position:absolute;top:calc(100% + 4px);right:0;max-height:calc(100dvh - 70 * var(--U));overflow-y:auto;overscroll-behavior:contain}
+/* 左側主選單 */
+#lobby.lob3 #menuMain{left:calc(var(--sl) + 4 * var(--U));top:calc(var(--st) + 44 * var(--U));bottom:var(--sb);width:calc(268 * var(--U));margin:0;padding:0;border:0;border-image:none;background:none;box-shadow:none;display:flex;flex-direction:column;align-items:stretch;gap:0;max-width:none;overflow:visible}
+#lobby.lob3 #menuMain[hidden]{display:none}
+#lobby.lob3 .crest{position:relative;flex:none;height:calc(116 * var(--U));text-align:left;margin:0}
+#lobby.lob3 .crest h1.logo{position:absolute;left:calc(-4 * var(--U));top:calc(-2 * var(--U));margin:0}
+#lobby.lob3 .crest h1.logo img{width:calc(232 * var(--U));animation:none;filter:drop-shadow(0 6px 14px rgba(0,0,0,.7))}
+#lobby.lob3 .crest .lver{position:absolute;left:calc(28 * var(--U));top:calc(70 * var(--U));width:calc(176 * var(--U));height:auto;filter:drop-shadow(0 4px 10px rgba(0,0,0,.65));animation:lverIn .7s .25s cubic-bezier(.2,1.4,.3,1) both}
+@keyframes lverIn{from{opacity:0;transform:scale(.6) rotate(-4deg)}to{opacity:1;transform:none}}
+#lobby.lob3 .lmenu{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:calc(6 * var(--U));padding:calc(2 * var(--U)) 0}
+#lobby.lob3 .lbtn{position:relative;flex:none;display:block;width:calc(240 * var(--U));height:calc(40 * var(--U));margin:0;padding:0;border:0;border-radius:0;background:center/100% 100% no-repeat;cursor:pointer;color:#fff3d2;text-align:left;filter:drop-shadow(0 4px 8px rgba(0,0,0,.6));transition:transform .15s,filter .15s;-webkit-tap-highlight-color:transparent}
+#lobby.lob3 .lbtn:hover{transform:translateX(4px);filter:drop-shadow(0 4px 8px rgba(0,0,0,.6)) brightness(1.12)}
+#lobby.lob3 .lbtn:active{transform:translateX(2px) scale(.98)}
+#lobby.lob3 .lbtn:focus-visible{outline:2px solid #ffe29a;outline-offset:2px}
+#lobby.lob3 .lbtn>span{position:absolute;left:23%;right:20%;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;line-height:1}
+#lobby.lob3 .lbtn b{font:900 calc(17 * var(--U))/1.05 "Noto Serif TC",serif;letter-spacing:.14em;text-shadow:0 1px 0 rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.7)}
+#lobby.lob3 .lbtn small{margin-top:calc(3 * var(--U));font:700 calc(6.5 * var(--U))/1 Cinzel,serif;letter-spacing:.2em;opacity:.8}
+#lobby.lob3 .lbtn.solo{background-image:url(lob_btn_solo.webp),linear-gradient(90deg,#b9842e,#f0c66a 50%,#9c6a22)}
+#lobby.lob3 .lbtn.solo b{color:#3a1e05;text-shadow:0 1px 0 rgba(255,236,180,.55)}
+#lobby.lob3 .lbtn.solo small{color:#4a2a08}
+#lobby.lob3 .lbtn.online{background-image:url(lob_btn_online.webp),linear-gradient(90deg,#1d3a3c,#2b5654 50%,#132828)}
+#lobby.lob3 .lbtn.deck{background-image:url(lob_btn_deck.webp),linear-gradient(90deg,#3a1f14,#5a3020 50%,#2a160e)}
+#lobby.lob3 .lbtn.tutor{background-image:url(lob_btn_tutor.webp),linear-gradient(90deg,#26301c,#3c4a2a 50%,#1c2414)}
+#lobby.lob3 #bTutor.fresh::after{content:"";position:absolute;right:12%;top:8%;width:calc(8 * var(--U));height:calc(8 * var(--U));border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff9a8a,#e0261e 60%,#7a0a06);box-shadow:0 0 6px rgba(255,60,40,.9);animation:lfresh 1.4s ease-in-out infinite alternate}
+@keyframes lfresh{to{transform:scale(1.25);box-shadow:0 0 12px rgba(255,60,40,1)}}
+/* 使用牌組列 */
+#lobby.lob3 .deckrow{position:relative;flex:none;display:flex;align-items:center;gap:calc(8 * var(--U));width:calc(250 * var(--U));height:calc(36 * var(--U));margin:calc(4 * var(--U)) 0 0;padding:0 calc(10 * var(--U)) 0 calc(8 * var(--U));border:solid transparent;border-width:0 calc(14 * var(--U)) 0 calc(18 * var(--U));border-image:url(lob_deckbar.webp) 0 120 0 160 fill / 0 calc(14 * var(--U)) 0 calc(18 * var(--U)) stretch;background:linear-gradient(90deg,rgba(14,9,6,.75),rgba(14,9,6,.4));box-sizing:border-box;border-radius:0}
+#lobby.lob3 .deckrow .ico{flex:none;width:calc(18 * var(--U));height:calc(24 * var(--U));margin-left:calc(-12 * var(--U))}
+#lobby.lob3 .deckrow .dkinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:0}
+#lobby.lob3 .deckrow .dkinfo small{font-size:calc(8.5 * var(--U));color:#d9c393;opacity:.85;line-height:1.2}
+#lobby.lob3 .deckrow .dkinfo b{font:900 calc(12.5 * var(--U))/1.25 "Noto Serif TC",serif;color:#fff1cf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lobby.lob3 .deckrow #deckN{flex:none;font:700 calc(10.5 * var(--U))/1 "Noto Serif TC",serif;font-style:normal;color:#e9d29c;padding-right:calc(8 * var(--U));border-right:1px solid rgba(233,200,119,.35)}
+#lobby.lob3 .deckrow .ldcode{flex:none;min-height:0;height:auto;padding:0 0 0 calc(14 * var(--U));border:0;background:none no-repeat left center/calc(10 * var(--U)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e9c877' stroke-width='2.2'%3E%3Crect x='8' y='8' width='12' height='12' rx='2'/%3E%3Cpath d='M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3'/%3E%3C/svg%3E");color:#f3dfae;font:700 calc(10.5 * var(--U))/1 "Noto Serif TC",serif;cursor:pointer}
+/* 電腦練習、連線對戰的設定小窗：放在畫面中間偏右，不擋左側選單 */
+#lobby.lob3 .lsheet{position:fixed;z-index:20;inset:0;display:flex;align-items:center;justify-content:center;padding-left:calc(var(--sl) + 270 * var(--U));background:rgba(6,4,2,.35);animation:lshIn .18s ease-out}
+#lobby.lob3 .lsheet[hidden]{display:none}
+@keyframes lshIn{from{opacity:0}to{opacity:1}}
+#lobby.lob3 .lsh-in{width:min(calc(330 * var(--U)),calc(100vw - var(--sl) - 290 * var(--U)));max-height:calc(100dvh - 20px);overflow-y:auto;display:flex;flex-direction:column;gap:calc(10 * var(--U));padding:calc(6 * var(--U)) calc(8 * var(--U));border:solid transparent;border-width:calc(22 * var(--U));border-image:url(gg_panel_frame.webp) 74 fill / calc(22 * var(--U)) stretch;filter:drop-shadow(0 14px 30px rgba(0,0,0,.75));animation:lshPop .22s cubic-bezier(.2,1.3,.3,1)}
+@keyframes lshPop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
+#lobby.lob3 .lsh-h{display:flex;align-items:center;justify-content:space-between}
+#lobby.lob3 .lsh-h b{font:900 calc(16 * var(--U))/1 "Noto Serif TC",serif;letter-spacing:.12em;background:linear-gradient(180deg,#fff3c8,#e9c26a 55%,#b88a34);-webkit-background-clip:text;background-clip:text;color:transparent}
+#lobby.lob3 .lsh-x{width:calc(26 * var(--U));height:calc(26 * var(--U));padding:0;border:0;border-radius:50%;background:url(gg_round.webp) center/100% 100% no-repeat;color:#f6d68a;font-size:calc(11 * var(--U));cursor:pointer}
+#lobby.lob3 .lsheet .aidiffrow,#lobby.lob3 .lsheet .aideckrow{margin:0}
+#lobby.lob3 .lsheet .btn.big{min-height:calc(40 * var(--U));font-size:calc(15 * var(--U))}
+#lobby.lob3 .lsheet .hostrow,#lobby.lob3 .lsheet .joinrow{display:flex;gap:calc(8 * var(--U));margin:0}
+#lobby.lob3 .lsheet .hostrow .btn{flex:1}
+#lobby.lob3 .lsheet .joinrow input{flex:1;min-width:0}
+/* 等待房間：同樣放在右側 */
+#lobby.lob3 #menuRoom{left:auto;right:calc(var(--sr) + 20 * var(--U));top:50%;transform:translateY(-50%);width:min(calc(330 * var(--U)),calc(100vw - var(--sl) - 300 * var(--U)));max-height:calc(100dvh - 20px);overflow-y:auto;margin:0;z-index:15}
+#lobby.lob3 #menuRoom~#loading,#lobby.lob3 #loading{left:50%;bottom:calc(var(--sb) + 4px);transform:translateX(-50%);z-index:30}
+/* 直拿手機（3D 版只支援橫向，但首頁仍要能用）：改成上下排 */
+@media (orientation:portrait){
+  #lobby.lob3{--U:min(calc(100vw / 402),1.4px)}
+  #lobby.lob3 .lfig{width:100%;height:46%;right:0;opacity:.35}
+  #lobby.lob3 #menuMain{left:50%;transform:translateX(-50%);top:calc(var(--st) + 120 * var(--U));bottom:auto}
+  #lobby.lob3>.ltools{top:auto;bottom:var(--sb);right:50%;transform:translateX(50%)}
+  #lobby.lob3 .lsheet{padding-left:0}
+  #lobby.lob3 .lsh-in{width:min(calc(340 * var(--U)),94vw)}
+  #lobby.lob3 #menuRoom{right:50%;transform:translate(50%,-50%);width:min(340px,92vw)}
+}
+#lobby.lob3 .lfig.none{display:none}
+#lobby.lob3 .crest{height:calc(128 * var(--U))}
+#lobby.lob3 #bTutor.fresh::after{padding:0;font-size:0;border-radius:50%}

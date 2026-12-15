@@ -1017,8 +1017,21 @@ async function b3dCaption(i, dur) {
   await Promise.race([wait(dur), tap]); removeEventListener('pointerdown', h);
   el.classList.add('out'); setTimeout(() => el.remove(), 220);
 }
+// 3D：對手每個動作（出勤、發動、蓋放、宣告攻擊）之間至少隔「對手出招速度」設定的秒數（預設 2.5 秒），跟 2D 版一樣讓玩家看得清楚
+let oppLastAct = 0;
+async function oppPace() {
+  if (FAST || SKIP) { oppLastAct = 0; return; }
+  const w = oppLastAct + OPPSEC * 1000 - Date.now();
+  if (w > 0) await wait(Math.min(w, OPPSEC * 1000));
+  oppLastAct = Date.now();
+}
 async function play(e, nextView) {
   const me = V ? V.me : 0; const T = TT();
+  if (D3() && MODE !== 'spectate' && (e.t === 'show' || e.t === 'set' || e.t === 'atk')) {
+    const own = e.t === 'set' ? ((findZone(nextView, e.u) || {}).p) : e.p;
+    if (own != null && own !== me) await oppPace();
+  }
+  if (e.t === 'turn') oppLastAct = 0;
   switch (e.t) {
     case 'log': {
       const msg = (MODE === 'spectate' && /^你抽到\s/.test(e.m)) ? ((V ? V.names[0] : '玩家一') + ' 抽了 1 張卡') : e.m;
@@ -1187,7 +1200,7 @@ async function say(m, T) {
   b.hidden = false; dockSay(b); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
   clearTimeout(sayT); sayT = setTimeout(() => { b.hidden = true; }, FAST ? 1500 : OPPSEC * 1400 + 600);
   // 3D 版：發話框只是提示，不擋後面的出牌動畫（框會自己停留一段時間再消失）
-  await wait(FAST ? 300 : D3() ? 120 : Math.max(300, OPPSEC * 440));
+  await wait(FAST ? 300 : Math.max(300, OPPSEC * 440));
 }
 /* ---------- 佇列 ---------- */
 function isDuelOver() { return !!((V && V.over) || (FINAL_V && FINAL_V.over) || (duel && duel.over)); }
