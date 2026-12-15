@@ -25,6 +25,8 @@ const PI = Math.PI;
 /* 3D 場地主題：gears＝齒輪城鎮（預設）、volcano＝熔岩黑曜 */
 const THEMES3D = { gears: '齒輪城鎮', volcano: '熔岩黑曜' };
 let THEME3D = (() => { try { const t = localStorage.getItem('fwduel3d-theme'); return THEMES3D[t] ? t : 'gears'; } catch (e) { return 'gears'; } })();
+/* 介面也跟著主題換（b3d.css 裡 body.t3d-gears 的規則） */
+document.body.classList.toggle('t3d-gears', THEME3D === 'gears');
 const RMQ = matchMedia('(prefers-reduced-motion: reduce)');
 const G = () => window.__FW || {};
 /* app.js 是一般 script，它的全域 let/const 只能用這種方式讀 */
@@ -69,10 +71,15 @@ function texURL(url) {
 }
 const cardURL = i => { const f = gIMG(); return f ? f(i) : 'c' + String(i).padStart(2, '0') + '.webp'; };
 const cssURL = css => { const m = /url\(["']?([^"')]+)["']?\)/.exec(css || ''); return m ? m[1] : 'c00.webp'; };
-const backURL = s => { const f = gBACK(); return f ? cssURL(f(s)) : 'c00.webp'; };
+const backURL = s => {
+  const f = gBACK(); const u = f ? cssURL(f(s)) : 'c00.webp';
+  // 用預設卡背時，換成該半場主題的卡背
+  if (/(^|\/)c00\.webp/.test(u) && (sideTheme[s] || THEME3D) === 'gears') return 'gg_sleeve.webp';
+  return u;
+};
 
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
-let softTex, pillarTex, ringTex, zoneTex, runeTex;
+let softTex, pillarTex, ringTex, zoneTex, runeTex, spellTex = null, trapTex = null, zoneFrameTex = null, chainTex = null;
 
 function makeTextures() {
   softTex = canvasTex(64, 64, (c, w) => { const r = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.18, 'rgba(255,255,255,.7)'); r.addColorStop(.45, 'rgba(255,255,255,.18)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, w, w); });
@@ -214,8 +221,8 @@ async function rune(p, col, size = 2.4, dur = 1.2, vertical = null) {
   kill(m);
 }
 /* 一直存在、直到收回的法陣（發動中、連鎖中） */
-function runeHold(p, col, size = 2.2, vertical = null) {
-  const m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fxMat(runeTex, col, 0)));
+function runeHold(p, col, size = 2.2, vertical = null, tex = null) {
+  const m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fxMat(tex || runeTex, col, 0)));
   if (vertical) { m.position.copy(p); m.quaternion.copy(vertical); } else { m.rotation.x = -PI / 2; m.position.copy(p).setY(.025); }
   const st = { m, alive: true, k: 0 };
   const spin = Math.random() < .5 ? -1 : 1;
@@ -318,7 +325,7 @@ function pileMesh(s, kind) {
 let pageMat;
 function setPile(s, kind, n, topImg) {
   const m = pileMesh(s, kind), h = Math.max(.004, Math.min(.3, n * .006));
-  m.visible = n > 0; m.scale.y = h; m.position.y = h / 2;
+  m.visible = n > 0; m.scale.y = h; m.position.y = trayBase + h / 2;
   if (kind !== 'deck') {
     const mt = m.material[2], url = topImg ? cardURL(topImg) : backURL(s);
     if (m.userData.top !== topImg) { m.userData.top = topImg; mt.map = texURL(url); mt.needsUpdate = true; }
@@ -710,7 +717,8 @@ async function actStart(e, next) {
     const m = o.m, P = slotTransform(o).pos, lift = o.zt === 'mz' ? .55 : 1.05;
     m.userData.anim = true;
     const qUp = o.zt === 'mz' && o.def ? qZone(o.s, true, true).clone() : qZone(o.s, true, false).clone().multiply(Q((o.zt === 'mz' ? .35 : .8) * (o.s === 0 ? 1 : -1), 0, 0));
-    const stop = runeHold(P, col, 2.3);
+    const dk = DB(e.i), ktex = dk && dk.kind === 't' ? trapTex : dk && dk.kind === 's' ? spellTex : null;
+    const stop = runeHold(P, col, 2.3, null, ktex);
     pillar(P, col, o.zt === 'mz' ? 3 : 4.5, 1.1 * T, .45);
     ring(P, col, 3, .7);
     await moveTo(m, { pos: P.clone().add(V3(0, lift, o.s === 0 ? .2 : -.2)), quat: qUp }, .35 * T, E.out);
@@ -731,8 +739,9 @@ async function actStart(e, next) {
   const C = V3(0, 1.7, s === 0 ? .5 : -.5);
   const face = new THREE.Quaternion(); camera.getWorldQuaternion(face);
   const behind = C.clone().add(V3(0, 0, -.25).applyQuaternion(face));
-  const stopB = runeHold(V3(0, 0, C.z), col, 3.2);
-  const stopV = runeHold(behind, col, 2.6, face);
+  const dk2 = DB(e.i), ktex2 = dk2 && dk2.kind === 't' ? trapTex : dk2 && dk2.kind === 's' ? spellTex : null;
+  const stopB = runeHold(V3(0, 0, C.z), col, 3.2, null, ktex2);
+  const stopV = runeHold(behind, col, 2.6, face, ktex2);
   pillar(V3(0, 0, C.z), col, 5, 1.2 * T, .6);
   await moveTo(m, { pos: C, quat: face, scale: 1.55 }, .45 * T, E.out, .4);
   ring(C.clone().setY(.03), col, 3.5, .7); burst(C, { n: 50, col, spd: 2.5, up: .6, size: .09, grav: .6 }); flashDOM(.18);
@@ -774,7 +783,7 @@ function chainLink(n, i, p) {
   const m = findMeshByImg(i, s); const P = m ? m.getWorldPosition(V3()) : V3(0, 1.2, s === 0 ? .5 : -.5);
   const at = P.clone().add(V3(0, .75, 0));
   const g = new THREE.Group(); g.position.copy(at); scene.add(g);
-  const disc = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fxMat(runeTex, col, .9)); disc.scale.setScalar(.75); g.add(disc);
+  const disc = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), chainTex ? new THREE.MeshBasicMaterial({ map: chainTex, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }) : fxMat(runeTex, col, .9)); disc.scale.setScalar(chainTex ? .62 : .75); disc.renderOrder = 8; g.add(disc);
   const num = new THREE.Mesh(new THREE.PlaneGeometry(.42, .42), new THREE.MeshBasicMaterial({ map: numTex(n), transparent: true, depthWrite: false, depthTest: false })); num.renderOrder = 9; g.add(num);
   const mark = { g, disc, num, col, anchor: m, k: 0 };
   chainMarks.set(n, mark);
@@ -1030,7 +1039,7 @@ function highlight() {
   for (const z of zoneGlows) scene.remove(z); zoneGlows = [];
   document.querySelectorAll('.zone.zpick').forEach(z => {
     const s = +z.dataset.s, zt = z.classList.contains('mz') ? 'mz' : 'sz', i = +z.dataset.zi;
-    const m = new THREE.Mesh(glowGeo, glowMat.clone()); m.material.color.setRGB(.4, 1, .7); m.userData.a = .6; m.position.copy(zonePos(s, zt, i)).setY(.01); m.quaternion.copy(qFlat); m.userData.zone = { s, zt, i }; scene.add(m); zoneGlows.push(m);
+    const m = new THREE.Mesh(glowGeo, glowMat.clone()); if (zoneFrameTex) { m.material.map = zoneFrameTex; m.scale.set(1.02, .95, 1); } m.material.color.setRGB(.4, 1, .7); m.userData.a = .6; m.position.copy(zonePos(s, zt, i)).setY(.01); m.quaternion.copy(qFlat); m.userData.zone = { s, zt, i }; scene.add(m); zoneGlows.push(m);
   });
   const gyCan = document.querySelector('#p0 .pile.gy.can'); const gp = piles[0].gy; if (gp) gp.userData.can = !!gyCan;
 }
@@ -1081,6 +1090,7 @@ function frame(now) {
 /* ---------- 場景：齒輪城鎮（Codex 以 Blender 建模，見 THEME3D_STANDARD.md） ---------- */
 const gltf = new GLTFLoader();
 const spinners = [], steamPts = [];
+let trayBase = 0; const trayObjs = [[], []];
 let pieces = [], pits = [], zoneMesh = null, crackMats = [], cracks = [], topDmgTex = null, collapsed = [false, false];
 function loadGLB(url) { return new Promise((ok, ng) => gltf.load(url, g => ok(g.scene), undefined, ng)); }
 /* 把不會動的網格依材質合併，1400 多個節點合成十來個，手機才跑得動 */
@@ -1105,6 +1115,30 @@ function mergeStatic(root, keep) {
 }
 function collectSpin(root) {
   root.traverse(o => { if (/^spin_/.test(o.name) && o.userData && o.userData.spin != null) spinners.push({ o, w: +o.userData.spin }); });
+}
+/* 齒輪城鎮的遊戲內素材：特效貼圖換成齒輪法陣，牌堆與場地放上黃銅底座 */
+async function gearsKit(ids) {
+  const T = u => { const t = texURL(u); return t; };
+  if (ids[0] === 'gears') {
+    runeTex = T('gg_fx_summon.webp'); spellTex = T('gg_fx_spell.webp'); trapTex = T('gg_fx_trap.webp');
+    ringTex = T('gg_fx_ring.webp'); pillarTex = T('gg_fx_pillar.webp'); zoneFrameTex = T('gg_fx_zone.webp'); chainTex = T('gg_chain_badge.webp');
+  }
+  try {
+    const [trays, field] = await Promise.all([loadGLB('g3d_gears_trays.glb'), loadGLB('g3d_gears_field.glb')]);
+    const src = {}; trays.traverse(o => { if (/^tray_/.test(o.name)) src[o.name] = o; }); field.traverse(o => { if (/^tray_/.test(o.name)) src[o.name] = o; });
+    const put = { deck: 'tray_deck', ex: 'tray_extra', gy: 'tray_gy', rm: 'tray_rm', fz: 'tray_field' };
+    for (const s of [0, 1]) {
+      if ((sideTheme[s] || ids[s]) !== 'gears') continue;
+      for (const k in put) {
+        const o = src[put[k]]; if (!o) continue;
+        const c = o.clone(true); c.position.copy(SIDE[k][s]).setY(.11); c.rotation.set(0, s === 1 ? PI : 0, 0);
+        c.traverse(x => { if (x.isMesh) { x.receiveShadow = true; x.castShadow = false; } }); scene.add(c);
+        c.userData.home = { p: c.position.clone(), q: c.quaternion.clone() }; trayObjs[s].push(c);
+      }
+    }
+    trayBase = .05;
+    for (const s of [0, 1]) for (const k of ['deck', 'gy', 'rm']) { const m = piles[s][k]; if (m) m.position.y = trayBase + m.scale.y / 2; }
+  } catch (e) { console.warn('牌堆底座載入失敗', e); }
 }
 /* 3D 主題包：每套主題一組檔案（命名規則見 THEME3D_STANDARD.md）。
    上下半場可以各用不同主題：我方半場用自己的主題、對手半場用對手的主題（連線時由對方告知，現在先預設相同）。
@@ -1176,6 +1210,7 @@ async function buildGears() {
     else addPackHalf(await loadPack(ids[0]), 0, false);
   } catch (e) { console.warn('3D 主題模型載入失敗，改用熔岩黑曜', e); buildArena(); return; }
   crackMats = crackBy[0]; topDmgTex = dmgBy[0];
+  if (ids.includes('gears')) gearsKit(ids);
   const zones = new THREE.Mesh(new THREE.PlaneGeometry(BW, BD), new THREE.MeshBasicMaterial({ map: zoneTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .32 }));
   zones.rotation.x = -PI / 2; zones.position.y = .004; scene.add(zones); zoneMesh = zones;
   renderer.toneMappingExposure = .8;
@@ -1222,6 +1257,7 @@ async function collapse(side) {
   burst(V3(0, .3, sg * 1.6), { n: 140, col: COL.fire, spd: 4.5, up: 1.5, size: .1, grav: 3, life: 1.1 });
   for (const c of cards.values()) if (c.s === side && c.m.parent === scene) fallAway(c.m, R(.1, .5), true);
   for (const c of cracks) if (c.userData.side === side) fallAway(c, R(0, .3), true);
+  for (const t of trayObjs[side]) fallAway(t, R(.05, .35), true);
   if (zoneMesh) zoneMesh.visible = false;
   for (const k of ['deck', 'gy', 'rm']) { if (piles[side][k]) fallAway(piles[side][k], R(.1, .4), true); if (piles[side][k + 'L']) piles[side][k + 'L'].visible = false; }
   const T = skipping() ? 0 : 1;
@@ -1250,6 +1286,7 @@ function fallAway(m, delay, isCard) {
   });
 }
 function restoreBoard() {
+  for (const s of [0, 1]) for (const t of trayObjs[s]) { t.position.copy(t.userData.home.p); t.quaternion.copy(t.userData.home.q); t.visible = true; }
   for (const m of pieces) { const h = m.userData.home; m.position.copy(h.p); m.quaternion.copy(h.q); m.visible = true; if (m.userData.origMat) { m.material.dispose(); m.material = m.userData.origMat; delete m.userData.origMat; } }
   for (const p of pits) p.visible = false; collapsed = [false, false]; if (zoneMesh) zoneMesh.visible = true;
   for (const s of [0, 1]) for (const k of ['deck', 'gy', 'rm']) { const m = piles[s][k]; if (!m) continue; m.position.copy(SIDE[k][s]); m.rotation.set(0, s === 1 ? PI : 0, 0); m.userData.anim = false; if (piles[s][k + 'L']) piles[s][k + 'L'].visible = true; }

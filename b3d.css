@@ -42,3 +42,29 @@ body.b3d #cardTip .ct-name{font-size:17px}
 body.b3d #cardTip .ct-meta{font-size:13.5px}
 body.b3d #cardTip .ct-stats{font-size:15px}
 body.b3d #cardTip .ct-txt{font-size:14px;line-height:1.6}
+/* ===== 齒輪城鎮主題的介面（body.t3d-gears，由 board3d.js 依 3D 場地設定） ===== */
+body.b3d.t3d-gears .pbody{background-image:url(gg_plate.webp)}
+body.b3d.t3d-gears .plate.opp .pbody::before{background-image:url(gg_plate.webp)}
+body.b3d.t3d-gears #gear{background-image:url(gg_btn_menu.webp)}
+body.b3d.t3d-gears #bInfo{background-image:url(gg_btn_info.webp)}
+body.b3d.t3d-gears #bLog{background-image:url(gg_btn_log.webp)}
+body.b3d.t3d-gears #phaseBtn,body.b3d.t3d-gears #phaseBtn.opp,body.b3d.t3d-gears #phaseBtn.ready{background-image:url(gg_medal.webp)!important}
+body.b3d.t3d-gears .cf.front{background-image:url(gg_coin_head.webp)!important}
+body.b3d.t3d-gears .cf.back{background-image:url(gg_coin_tail.webp)!important}
+body.b3d.t3d-gears .rpsbtn[data-rps="0"] i{background-image:url(gg_coin_head.webp)}
+body.b3d.t3d-gears .rpsbtn[data-rps="1"] i{background-image:url(gg_coin_tail.webp)}
+body.b3d.t3d-gears #phaseMenu.phtrack{border-image:url(gg_panel_frame.webp) 74 fill / 22px 20px 20px stretch!important}
+body.b3d.t3d-gears .pht-cancel,body.b3d.t3d-gears .pht-cancel:hover{background-image:url(gg_cancel.webp)}
+body.b3d.t3d-gears .pht-node:not(:last-child)::after{background-image:url(gg_bar.webp)}
+body.b3d.t3d-gears #cardTip{border-image:url(gg_cardinfo_frame.webp) 150 140 40 40 fill / 62px 54px 16px 16px stretch}
+body.b3d.t3d-gears #cardTip .st-atk i{background-image:url(gg_icon_atk.webp)}
+body.b3d.t3d-gears #cardTip .st-def i{background-image:url(gg_icon_def.webp)}
+body.b3d.t3d-gears #inspect{border-image:url(gg_panel_frame.webp) 74 fill / 30px stretch}
+body.b3d.t3d-gears #inspect::after{border-image:url(gg_panel_frame.webp) 74 / 30px stretch}
+body.b3d.t3d-gears #banner span,body.b3d.t3d-gears #banner.opp span{background:none!important;border-style:solid;border-color:transparent;border-width:0 clamp(48px,9vw,120px);border-image:url(gg_banner.webp) 0 260 fill / 0 clamp(48px,9vw,120px) stretch;height:auto!important;padding:22px 0 18px!important}
+body.b3d.t3d-gears #oppSay,body.b3d.t3d-gears #b3dCap{background:none!important;box-shadow:none;border-style:solid;border-color:transparent;border-width:16px;border-image:url(gg_box.webp) 56 fill / 16px stretch;border-radius:0;filter:drop-shadow(0 8px 16px rgba(0,0,0,.6))}
+body.b3d.t3d-gears #oppSay{padding:4px 8px}
+body.b3d.t3d-gears #b3dCap{padding:2px 6px}
+body.b3d.t3d-gears #status,body.b3d.t3d-gears #nsBadge,body.b3d.t3d-gears #skipHint{background:none!important;border-style:solid!important;border-color:transparent!important;border-width:0 18px!important;border-image:url(gg_pill.webp) 0 64 fill / 0 18px stretch!important;border-radius:0!important;color:#ffe9b8}
+body.b3d.t3d-gears #game .btn{border:solid transparent;border-width:10px 20px;border-image:url(gg_btn_primary.webp) 30 60 fill / 10px 20px stretch;background:none;border-radius:0;color:#2a1606;text-shadow:0 1px 0 rgba(255,236,190,.55);box-shadow:none}
+body.b3d.t3d-gears #game .btn.ghost,body.b3d.t3d-gears #game .btn.dark{border-image-source:url(gg_btn_secondary.webp);color:#f3dfb4;text-shadow:0 1px 2px #000}
