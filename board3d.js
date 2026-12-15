@@ -847,22 +847,36 @@ function arenaRect() { const r = $('#arena').getBoundingClientRect(); return r.w
 function fit() {
   const W = innerWidth, H = innerHeight, ar = arenaRect();
   const a = ar.width / ar.height, portrait = a < .85;
-  camera.fov = portrait ? 50 : 38; camera.aspect = a;
-  camera.clearViewOffset(); camera.updateProjectionMatrix();
-  const polar = portrait ? .66 : .58, yTop = .92, yBot = -.92;
-  const pts = [[3.2, 2.8, yBot], [-3.2, 2.8, yBot], [3.2, -2.8, yTop], [-3.2, -2.8, yTop]];
-  const cands = [];
-  for (let tz = -.6; tz <= 1.8; tz += .1) {
-    for (let d = 4; d < 40; d += .1) {
-      const t = V3(0, 0, tz); camera.position.copy(t).add(V3(0, Math.cos(polar) * d, Math.sin(polar) * d)); camera.lookAt(t); camera.updateMatrixWorld();
-      let ok = true;
-      for (const [x, z, lim] of pts) { const v = V3(x, 0, z).project(camera); if (Math.abs(v.x) > .98 || (z > 0 ? v.y < lim : v.y > lim)) { ok = false; break; } }
-      if (ok && V3(0, .3, -4.05).project(camera).y > 1.02) ok = false;
-      if (ok) { const c = (V3(0, 0, 2.8).project(camera).y + V3(0, 0, -2.8).project(camera).y) / 2; cands.push({ d, tz, off: Math.abs(c) }); break; }
+  camera.aspect = a; camera.clearViewOffset();
+  // 依畫面比例試幾組俯角與視角，挑能把決鬥盤放得最大、又不超出決鬥區的那組（直式手機不會再上下留白）
+  const polars = portrait ? [.5, .6, .7, .8, .9] : [.5, .58, .66];
+  const fovs = portrait ? [42, 48, 54] : [36, 40, 44];
+  const pts = [[3.2, 2.8], [-3.2, 2.8], [3.2, -2.8], [-3.2, -2.8]];
+  let best = null;
+  for (const fov of fovs) {
+    camera.fov = fov; camera.updateProjectionMatrix();
+    for (const polar of polars) {
+      for (let tz = -.6; tz <= 1.8; tz += .2) {
+        let lo = 3, hi = 40;
+        const ok = d => {
+          const t = V3(0, 0, tz); camera.position.copy(t).add(V3(0, Math.cos(polar) * d, Math.sin(polar) * d)); camera.lookAt(t); camera.updateMatrixWorld();
+          for (const [x, z] of pts) { const v = V3(x, 0, z).project(camera); if (Math.abs(v.x) > .97 || Math.abs(v.y) > .95) return false; }
+          return V3(0, .3, -4.05).project(camera).y <= 1.02;
+        };
+        if (!ok(hi)) continue;
+        for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; }
+        ok(hi);
+        const yn = V3(0, 0, 2.8).project(camera).y, yf = V3(0, 0, -2.8).project(camera).y;
+        const xn = V3(3.2, 0, 2.8).project(camera).x, xf = V3(3.2, 0, -2.8).project(camera).x;
+        // 分數：佔用的面積（上下跨度 × 平均寬度），偏離中央扣分，透視過強扣分
+        const score = (yf - yn) * (xn + xf) - Math.abs((yf + yn) / 2) * .6 - Math.max(0, xn / xf - 1.6) * .5;
+        if (!best || score > best.score) best = { score, d: hi, tz, polar, fov };
+      }
     }
   }
-  const dmin = Math.min(...cands.map(c => c.d)), best = cands.filter(c => c.d <= dmin * 1.03).sort((x, y) => x.off - y.off)[0] || { d: 12, tz: .5 };
-  homeT = V3(0, 0, best.tz); homeP = homeT.clone().add(V3(0, Math.cos(polar) * best.d, Math.sin(polar) * best.d));
+  if (!best) best = { d: 12, tz: .5, polar: .6, fov: 40 };
+  camera.fov = best.fov; camera.updateProjectionMatrix();
+  homeT = V3(0, 0, best.tz); homeP = homeT.clone().add(V3(0, Math.cos(best.polar) * best.d, Math.sin(best.polar) * best.d));
   controls.minDistance = best.d * .5; controls.maxDistance = best.d * 1.3;
   // 讓「決鬥區」對準 #arena 的範圍，畫布本身鋪滿整個畫面
   camera.setViewOffset(ar.width, ar.height, -ar.left, -ar.top, W, H);

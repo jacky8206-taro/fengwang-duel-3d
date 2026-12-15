@@ -8,7 +8,7 @@
 import hashlib, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXT = ('.webp', '.png', '.jpg', '.mp3', '.js', '.css', '.html', '.webmanifest')
+EXT = ('.webp', '.png', '.jpg', '.mp3', '.js', '.css', '.html', '.webmanifest', '.woff2')
 SKIP = {'sw.js'}
 
 def main():

@@ -370,8 +370,8 @@ function render() {
   const field = new Set();
   for (let s = 0; s < 2; s++) {
     const p = s === 0 ? me : 1 - me, pl = V.pl[p];
-    $('#n' + s).textContent = V.names[p] + '　手牌 ' + pl.hand.length; $('#av' + s).textContent = (V.names[p] || '?').slice(0, 1);
-    $('#lp' + s).textContent = pl.lp; $('#lb' + s).style.width = Math.max(0, Math.min(100, pl.lp / 80)) + '%';
+    $('#n' + s).innerHTML = '<span class="pnm">' + escHtml(V.names[p] || '') + '</span><span class="phc">手牌 ' + pl.hand.length + '</span>'; $('#av' + s).textContent = (V.names[p] || '?').slice(0, 1);
+    $('#lp' + s).textContent = pl.lp; fitPlates(); $('#lb' + s).style.width = Math.max(0, Math.min(100, pl.lp / 80)) + '%';
     $('#plate' + s).classList.toggle('turn', V.tp === p && !V.over);
     for (const zt of ['mz', 'sz']) {
       let h = ''; const idx = s === 0 ? [0, 1, 2, 3, 4] : [4, 3, 2, 1, 0];
@@ -398,9 +398,11 @@ function render() {
     plEl.classList.toggle('t-opp', !V.over && V.tp !== me);
   }
   // 新登場的卡片
-  if (prevField) { const T = TT(); document.querySelectorAll('#plane [data-u]').forEach(e => { const u = +e.dataset.u; if (!prevField.has(u)) { if (u === SKIP_ENTER_U) return; e.classList.add('enter'); if (!FAST && e.closest('.zone')) landFx(e, 'land'); const c = findCard(u); if (c && c.fu && e.closest('.zone.mz')) { const r = e.getBoundingClientRect(); vfx('pillar', r.left + r.width / 2, r.bottom, r.width * 1.8, r.height * 2.4, 'v-pillar v-up', 900 * T + 100); } } }); }
-  if (prevField && !FAST) { const T = TT(); document.querySelectorAll('#plane .zone.mz [data-u]').forEach(e => { const u = +e.dataset.u; if (prevField.has(u)) return; const c = findCard(u); const k = c && c.fu && c.pos !== 'def' ? 'atk' : 'def'; setTimeout(() => { if (e.isConnected) FWFX.emblem(e, k); }, (u === SKIP_ENTER_U ? 120 : 420) * T); }); }
+  // 3D 模式由 board3d.js 做落地演出，這兩段 DOM 特效會出現在隱藏盤面的位置，所以略過
+  if (prevField && !D3()) { const T = TT(); document.querySelectorAll('#plane [data-u]').forEach(e => { const u = +e.dataset.u; if (!prevField.has(u)) { if (u === SKIP_ENTER_U) return; e.classList.add('enter'); if (!FAST && e.closest('.zone')) landFx(e, 'land'); const c = findCard(u); if (c && c.fu && e.closest('.zone.mz')) { const r = e.getBoundingClientRect(); vfx('pillar', r.left + r.width / 2, r.bottom, r.width * 1.8, r.height * 2.4, 'v-pillar v-up', 900 * T + 100); } } }); }
+  if (prevField && !FAST && !D3()) { const T = TT(); document.querySelectorAll('#plane .zone.mz [data-u]').forEach(e => { const u = +e.dataset.u; if (prevField.has(u)) return; const c = findCard(u); const k = c && c.fu && c.pos !== 'def' ? 'atk' : 'def'; setTimeout(() => { if (e.isConnected) FWFX.emblem(e, k); }, (u === SKIP_ENTER_U ? 120 : 420) * T); }); }
   SKIP_ENTER_U = 0;
+  if (D3()) B3D.patch();
   fxDiff(me);
   prevField = field; requestAnimationFrame(syncStands); clearTimeout(syncStands.t); syncStands.t = setTimeout(syncStands, 700);
   // 回合按鈕
@@ -561,7 +563,7 @@ function showTip(c) {
       const cls = atk > d.atk ? 'up' : atk < d.atk ? 'dn' : '';
       const lv = c.lvl != null ? c.lvl : d.lvl;
       meta = '<span>★' + lv + '</span><em class="ct-attr">' + escHtml(d.attr) + '</em>';
-      stats = '<div class="ct-stats"><span>⚔ <b class="' + cls + '">' + atk + '</b></span><span>🛡 ' + d.def + '</span>' + (c.cnt ? '<span>◆ ' + c.cnt + '</span>' : '') + '</div>';
+      stats = '<div class="ct-stats"><span class="st-atk"><i></i>攻擊 <b class="' + cls + '">' + atk + '</b></span><span class="st-def"><i></i>守備 <b>' + d.def + '</b></span>' + (c.cnt ? '<span>◆ ' + c.cnt + '</span>' : '') + '</div>';
     } else {
       meta = '<em class="ct-attr">' + (d.kind === 's' ? '魔' : '罠') + '</em>';
       if (c.sw != null) stats = '<div class="ct-stats"><span>剩餘 ' + c.sw + ' 回合</span></div>';
@@ -2449,3 +2451,20 @@ setTimeout(refreshAiDeckSel, 0);
 window.FWUI = { BG, IMG, STAND, CV, toast, typeLine, show, zoom, whenReady, syncStands, showEmote, EMOTES, joinRoom: code => whenReady(() => join(code)), hostRoom: opt => whenReady(() => host(opt)), spectateRoom: code => whenReady(() => startSpectate(code)), startReplay, refreshAiDeckSel };
 window.__FW = { get V() { return V; }, get PROMPT() { return PROMPT; }, answer, get duel() { return duel; }, set fast(x) { FAST = x; }, get ready() { return loaded >= ASSETS.length; }, get mode() { return MODE; }, get oppLook() { return oppLook; } };
 })();
+// UI26：名牌 LP 數字縮到框內（名稱用 CSS 省略號）
+function fitPlates() {
+  for (const s of [0, 1]) {
+    const b = document.getElementById('lp' + s); if (!b) continue;
+    b.style.fontSize = '';
+    const row = b.parentElement, pb = row && row.parentElement; if (!pb || !pb.clientWidth) continue;
+    const cs = getComputedStyle(pb);
+    const inner = pb.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const i = row.querySelector('i');
+    const avail = inner - (i ? i.offsetWidth : 0) - 8;
+    const w = b.getBoundingClientRect().width;
+    if (w > avail && avail > 10) b.style.fontSize = (parseFloat(getComputedStyle(b).fontSize) * avail / w * 0.96) + 'px';
+  }
+}
+window.addEventListener('resize', () => { setTimeout(fitPlates, 60); });
+try { const mo = new MutationObserver(() => fitPlates()); ['lp0', 'lp1'].forEach(id => { const el = document.getElementById(id); if (el) mo.observe(el, { childList: true, characterData: true, subtree: true }); }); } catch (e) { }
+try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitPlates(); }); } catch (e) { }

@@ -1,4 +1,6 @@
-:root{--cw:70px;--ch:calc(var(--cw)*1.45);--tilt:30deg;--hh:170px;--back:url(c00.webp);--gold:#e9c877;--gold2:#fbecc0;--gold3:#9a7126;--pur:#2263da;--pur2:#33e1ea;--ink:#030716;--serif:"Cinzel","Noto Serif TC","Songti TC","PMingLiU",serif;--text:"Noto Serif TC","Songti TC","PMingLiU",serif;--goldg:linear-gradient(180deg,#fff6d2 0%,#efcf7b 42%,#b4842c 70%,#f3dc98 100%)}
+@font-face{font-family:"FWSerif";font-weight:500;font-style:normal;font-display:swap;src:url(font_notoserif_500.woff2) format("woff2")}
+@font-face{font-family:"FWSerif";font-weight:900;font-style:normal;font-display:swap;src:url(font_notoserif_900.woff2) format("woff2")}
+:root{--cw:70px;--ch:calc(var(--cw)*1.45);--tilt:30deg;--hh:170px;--back:url(c00.webp);--gold:#e9c877;--gold2:#fbecc0;--gold3:#9a7126;--pur:#2263da;--pur2:#33e1ea;--ink:#030716;--serif:"FWSerif","Cinzel","Noto Serif TC","Songti TC","PMingLiU",serif;--text:"FWSerif","Noto Serif TC","Songti TC","PMingLiU",serif;--goldg:linear-gradient(180deg,#fff6d2 0%,#efcf7b 42%,#b4842c 70%,#f3dc98 100%)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:#efe6ff;font-family:var(--serif);font-weight:500;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 button,input{font-family:inherit}
@@ -1433,3 +1435,75 @@ body.land #chainSheet.col .cs-box{bottom:calc(var(--hh)*var(--hv,.62) + 8px + en
   .spec-score{font-size:11.5px;max-width:38vw}
   .spec-cnt{font-size:11px}
 }
+
+
+/* ===================== UI26 介面升級（Codex 素材） ===================== */
+/* 1. 階段徽章：三行字（第N回合／階段／英文），外環發光表示誰的回合 */
+body[class] #phaseBtn{--bw:118px;width:var(--bw);height:var(--bw);gap:0;line-height:1;
+  filter:drop-shadow(0 0 7px rgba(255,208,96,.9)) drop-shadow(0 8px 14px rgba(0,0,0,.6))}
+body.port #phaseBtn,body.land #phaseBtn{--bw:84px}
+body[class] #phaseBtn.opp{filter:drop-shadow(0 0 7px rgba(255,64,88,.95)) drop-shadow(0 8px 14px rgba(0,0,0,.6))}
+body[class] #phaseBtn.ready{filter:drop-shadow(0 0 13px rgba(255,228,140,1)) drop-shadow(0 0 4px rgba(255,236,170,.9)) drop-shadow(0 8px 14px rgba(0,0,0,.6))}
+body.theme-classic #phaseBtn,body.theme-classic #phaseBtn.opp,body.theme-classic #phaseBtn.ready{background-image:url(ui26_medal.webp)}
+body[class] #phaseBtn .pt{font-size:calc(var(--bw)*.088);letter-spacing:.03em;line-height:1.15;white-space:nowrap;max-width:62%}
+body[class] #phaseBtn .pp{font-size:calc(var(--bw)*.19);letter-spacing:.02em;line-height:1.1;white-space:nowrap;max-width:64%}
+body[class] #phaseBtn .pe{font-size:calc(var(--bw)*.078);letter-spacing:.07em;line-height:1.15;white-space:nowrap;margin-top:1px;max-width:62%}
+body[class] #phaseBtn .pw{display:none}
+
+/* 2. 階段選單：九宮格雕花外框＋花紋連接條＋雕花取消鈕 */
+body #phaseMenu.phtrack{background:none!important;border:solid transparent!important;border-width:22px 26px 20px!important;
+  border-image:url(ui26_panel_frame.webp) 74 fill / 22px 26px 20px stretch!important;border-radius:0!important;box-shadow:none!important;
+  padding:0;gap:4px;width:min(92vw,440px)!important;filter:drop-shadow(0 14px 22px rgba(0,0,0,.72))}
+body.land #phaseMenu.phtrack{width:min(64vw,460px)!important;gap:2px}
+body.land .pht-cancel{min-height:38px;padding:12px 24px 6px}
+body .pht-cancel{border:0!important;border-image:none!important;background:url(ui26_cancel.webp) center/100% 100% no-repeat;border-radius:0;min-height:44px;min-width:118px;padding:15px 26px 8px;color:#ffe9a8;filter:drop-shadow(0 3px 5px rgba(0,0,0,.6))}
+body .pht-cancel:hover{background:url(ui26_cancel.webp) center/100% 100% no-repeat;filter:brightness(1.18) drop-shadow(0 3px 5px rgba(0,0,0,.6))}
+body .pht-hd{font-size:13px;letter-spacing:.16em}
+body .pht-lg{font-size:10.5px;gap:10px;margin:-2px 0 0}
+body .pht-rail{gap:0;padding:2px 0 0}
+body .pht-node{gap:2px}
+body .pht-node span{font-size:11px}
+body .pht-cancel{min-height:36px;min-width:104px;padding:12px 22px 6px;font-size:12.5px}
+/* 連接條改成圓鈕之間的短段 */
+body .pht-rail::before{display:none}
+body .pht-node:not(:last-child)::after{content:"";position:absolute;z-index:0;background:url(ui26_bar.webp) center/100% 100% no-repeat;pointer-events:none}
+/* 最終間距：加寬、縮小圓鈕 */
+body #phaseMenu.phtrack{width:min(97vw,470px)!important;border-width:22px 20px 20px!important;border-image:url(ui26_panel_frame.webp) 74 fill / 22px 20px 20px stretch!important}
+body .pht-rail{grid-template-columns:repeat(6,minmax(0,1fr));gap:0;padding:4px 2px 0}
+body .pht-node i{width:32px;height:32px;font-size:10px}
+body .pht-node span{font-size:10.5px;letter-spacing:0;white-space:nowrap}
+body .pht-node:not(:last-child)::after{left:calc(50% + 20px);width:calc(100% - 40px);top:11px;height:8px;opacity:.7}
+@media (max-width:440px){body .pht-node i{width:30px;height:30px;font-size:9.5px}body .pht-node:not(:last-child)::after{left:calc(50% + 19px);width:calc(100% - 38px);top:10px}body .pht-node span{font-size:10px}}
+body.land #phaseMenu.phtrack{width:min(70vw,500px)!important}
+
+/* 3. 卡片資訊：九宮格外框，標題列／屬性徽章在框內，攻守用圖示 */
+body #cardTip{overflow:visible;background:none;border:solid transparent;border-width:62px 54px 16px 16px;
+  border-image:url(ui26_cardinfo_frame.webp) 150 140 40 40 fill / 62px 54px 16px 16px stretch;border-radius:0;box-shadow:none;
+  filter:drop-shadow(0 10px 20px rgba(0,0,0,.65))}
+body #cardTip .ct-hd{position:absolute;left:30px;right:-14px;top:-37px;height:30px;padding:0 4px 0 0;background:none!important;border:0;gap:6px}
+body #cardTip .ct-name{font-size:14.5px;color:#ffe7a8;text-shadow:0 1px 3px #000}
+body #cardTip.s .ct-name{color:#8ff5da}body #cardTip.t .ct-name{color:#ffa6d4}body #cardTip.n .ct-name{color:#bfe0ff}
+body #cardTip .ct-meta{color:#ffe9a8;text-shadow:0 1px 3px #000;font-size:12.5px;padding-right:28px}
+body #cardTip .ct-attr{position:absolute;right:-23px;top:-3px;width:34px;height:34px;border:0;background:none;color:#ffe9a8;font-size:16px;font-style:normal;text-shadow:0 0 6px #000,0 1px 2px #000}
+body #cardTip .ct-body{padding:3px 4px 4px 2px;margin-right:-32px}
+body #cardTip .ct-stats{gap:14px;font-size:13px;align-items:center}
+body #cardTip .ct-stats span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+body #cardTip .ct-stats i{display:inline-block;height:17px;background:center/contain no-repeat;margin-right:1px}
+body #cardTip .st-atk i{width:7px;background-image:url(ui26_icon_atk.webp)}
+body #cardTip .st-def i{width:12px;background-image:url(ui26_icon_def.webp)}
+
+/* 4. 名牌：寬度固定，名稱與手牌分開，名稱超長用省略號；LP 數字由 fitPlates() 縮進框內；文字離上邊框留空 */
+body[class] .pbody{box-sizing:border-box;width:250px;min-width:0}
+body.narrow .pbody{width:160px}
+body[class] .pn{display:flex;align-items:baseline;gap:.7em;max-width:100%;width:100%;overflow:hidden;text-overflow:clip;white-space:nowrap}
+body[class] .pn .pnm{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body[class] .pn .phc{flex:none}
+body[class] .plate.opp .pn{justify-content:flex-end;margin-left:auto}
+.lp{white-space:nowrap;overflow:hidden}
+.lp b{white-space:nowrap}
+body.narrow .pbody{padding:16px 38px 9px 24px}
+body.narrow .plate.opp .pbody{padding:16px 24px 9px 38px}
+body.narrow .pn{font-size:9px}
+body[class]:not(.narrow) .pbody{padding:20px 50px 12px 34px}
+body[class]:not(.narrow) .plate.opp .pbody{padding:20px 34px 12px 50px}
+@media (prefers-reduced-motion:reduce){body[class] #phaseBtn{filter:none}}
