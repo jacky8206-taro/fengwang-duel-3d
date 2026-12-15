@@ -95,3 +95,5 @@ body.b3d #lobby .lset{background:none!important;border:solid transparent!importa
 body.b3d #lobby .lset>*{background:rgba(10,7,5,.45)!important;border-color:rgba(233,200,119,.25)!important}
 body.b3d #lobby .lset .btn{background:url(gg_btn_secondary.webp) center/100% 100% no-repeat!important;border:0!important;border-image:none!important;color:#f3e2bb!important}
 body.b3d #lobby .lset .btn.on{background-image:url(gg_btn_primary.webp)!important;color:#fff4d2!important}
+body.b3d :is(.lookin,.galin,.rankin,.rplin,.helpin)>.ribbon{color:#f6dc98!important;background-image:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;text-shadow:0 1px 0 #000,0 2px 6px rgba(0,0,0,.9)}
+body.b3d :is(.lookin,.galin,.rankin,.rplin) .dktabs>button{padding-left:calc(36 * var(--PU))}

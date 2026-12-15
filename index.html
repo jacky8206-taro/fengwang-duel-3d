@@ -28,8 +28,8 @@ window.FWSW = new Promise(function (done) {
 <link rel="stylesheet" href="duelfx.css?v=1214nofx">
 <link rel="stylesheet" href="theme.css?v=1206th1">
 <link rel="stylesheet" href="b3d.css?v=3d19">
-<link rel="stylesheet" href="lobby3d.css?v=lb3">
-<link rel="stylesheet" href="pages3d.css?v=pg1">
+<link rel="stylesheet" href="lobby3d.css?v=lb4">
+<link rel="stylesheet" href="pages3d.css?v=pg2">
 </head>
 <body>
 <div id="bg"><i class="r1"></i><i class="r2"></i></div>
@@ -39,11 +39,10 @@ window.FWSW = new Promise(function (done) {
   <div class="lbg" aria-hidden="true"></div>
   <div class="lfig" aria-hidden="true"><img class="lfig-sh" src="lob_chibi_shadow.webp" alt="" onerror="this.remove()"><img class="lfig-im" src="lob_chibi.webp" alt="" onerror="this.parentNode.classList.add('none')"></div>
   <div class="ltools"><button class="btn dark sm" id="bRank">排行榜</button><button class="btn dark sm" id="bLook">外觀</button><button class="btn dark sm" id="bLSet" aria-expanded="false" aria-controls="lobbySet">設定</button><button class="btn dark sm" id="bHelp">規則說明</button><div class="lset" id="lobbySet" hidden></div></div>
-  <div class="lprof">
-    <i class="lcrest" aria-hidden="true"></i>
-    <div class="lpinfo"><small class="lplbl">決鬥者名稱</small><label class="lnick" title="修改暱稱"><input id="nick" maxlength="8" placeholder="決鬥者" aria-label="暱稱"><i class="lpen" aria-hidden="true"></i></label></div>
+  <div class="lacct">
+    <label class="lnick" title="修改暱稱"><i class="lcrest" aria-hidden="true"></i><input id="nick" maxlength="8" placeholder="決鬥者" aria-label="暱稱"><i class="lpen" aria-hidden="true"></i></label>
+    <div class="acct" id="acct"></div>
   </div>
-  <div class="lacct"><div class="acct" id="acct"></div></div>
   <div class="panel" id="menuMain">
     <div class="crest">
       <h1 class="logo"><img src="ui_logo.webp" alt="封王決鬥"></h1>

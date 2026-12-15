@@ -145,3 +145,13 @@ html.a2gate-on body>*:not(#a2gate){display:none!important}
 #a2gate .ic{width:18px;height:18px;vertical-align:-4px;color:#f3c969}
 #a2gate .kbd{display:inline-block;padding:0 6px;border:1px solid rgba(243,201,105,.6);border-radius:4px}
 #a2gate .a2why{font-size:13px;opacity:.85}
+/* 第三版：暱稱跟 Google 登入一起放右下角；左上不放名牌，LOGO 往上頂 */
+#lobby.lob3 .lacct{display:flex;align-items:center;gap:calc(10 * var(--U));padding:calc(4 * var(--U)) calc(12 * var(--U))}
+#lobby.lob3 .lacct .lnick{display:flex;align-items:center;gap:calc(4 * var(--U));padding-right:calc(10 * var(--U));border-right:1px solid rgba(233,200,119,.35)}
+#lobby.lob3 .lacct .lcrest{width:calc(18 * var(--U));height:calc(20 * var(--U));margin:0}
+#lobby.lob3 .lacct #nick{width:calc(84 * var(--U));height:calc(18 * var(--U));font-size:calc(12.5 * var(--U))}
+#lobby.lob3 #menuMain{top:var(--st)}
+#lobby.lob3 .crest h1.logo{top:calc(-4 * var(--U))}
+#lobby.lob3 .crest h1.logo img{width:calc(262 * var(--U))}
+#lobby.lob3 .crest .lver{left:calc(30 * var(--U));top:calc(74 * var(--U));width:calc(196 * var(--U))}
+#lobby.lob3 .crest{height:calc(136 * var(--U))}
