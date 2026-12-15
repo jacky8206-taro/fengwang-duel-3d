@@ -1032,9 +1032,12 @@ async function play(e, nextView) {
         }
         sfx(dd.kind === 't' ? 'trap' : 'spell');
         if (FAST) break;
+        // 對手發動：說明框照常顯示，但卡片不等說明框，浮起後馬上落回定點；說明框留著讓玩家看完
+        const cap = opp ? b3dCaption(e.i, OPPSEC * 1000) : null;
         await B3D.actStart(e, nextView);
-        if (opp) await b3dCaption(e.i, OPPSEC * 1000); else await wait(560 * T);
+        await wait(560 * T);
         await B3D.actEnd();
+        if (cap) await cap;
         break;
       }
       if (!D3() && !opp && e.k === 'sum' && !e.big && !e.sp && !FAST) {
@@ -1175,7 +1178,8 @@ async function say(m, T) {
   $('#osName').textContent = on; $('#osText').textContent = t; $('#osAv').textContent = on.slice(0, 1);
   b.hidden = false; dockSay(b); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
   clearTimeout(sayT); sayT = setTimeout(() => { b.hidden = true; }, FAST ? 1500 : OPPSEC * 1400 + 600);
-  await wait(FAST ? 300 : Math.max(300, OPPSEC * 440));
+  // 3D 版：發話框只是提示，不擋後面的出牌動畫（框會自己停留一段時間再消失）
+  await wait(FAST ? 300 : D3() ? 120 : Math.max(300, OPPSEC * 440));
 }
 /* ---------- 佇列 ---------- */
 function isDuelOver() { return !!((V && V.over) || (FINAL_V && FINAL_V.over) || (duel && duel.over)); }

@@ -201,7 +201,8 @@ async function glowUnder(p, col, size = 1.6, dur = .8) {
 }
 let shakeT = 0, shakeD = 1, shakeA = 0;
 function shake(a, d = .35) { if (RMQ.matches || skipping()) return; shakeA = a; shakeD = d; shakeT = d; }
-function bloomPulse(peak = 1, d = .6) { if (quality !== 'high' || skipping()) return; const b0 = .32; tween(d, k => bloom.strength = b0 + (peak - b0) * Math.sin(PI * k), E.lin).then(() => bloom.strength = b0); }
+let bloomBase = .32;
+function bloomPulse(peak = 1, d = .6) { if (quality !== 'high' || skipping()) return; const b0 = bloomBase; tween(d, k => bloom.strength = b0 + (peak - b0) * Math.sin(PI * k), E.lin).then(() => bloom.strength = b0); }
 function impact(p, col = COL.gold, pw = 1) { shake(.05 * pw, .3); ring(p, col, 3 * pw); ring(p, COL.white, 1.8 * pw, .4); burst(p, { n: 60 * pw, col, spd: 3 * pw, up: .8, size: .1 }); glowUnder(p, col, 2 * pw, .6); }
 
 async function rune(p, col, size = 2.4, dur = 1.2, vertical = null) {
@@ -1090,8 +1091,8 @@ function collectSpin(root) {
 async function buildGears() {
   // 燈光（gears_light.json）
   const L = { key: { direction: [.444, -.778, -.444], color: '#FFE1B8', intensity: 2.25 }, ambient: { color: '#DEC2AA', intensity: .72 }, fog: { color: '#744429', near: 18, far: 47 } };
-  sun.color.set(L.key.color); sun.intensity = L.key.intensity * .75; bloom.threshold = 1.02; bloom.strength = .3; sun.position.set(-L.key.direction[0] * 12, -L.key.direction[1] * 12, -L.key.direction[2] * 12);
-  hemi.color.set(L.ambient.color); hemi.groundColor.set(0x2a160c); hemi.intensity = L.ambient.intensity;
+  sun.color.set(L.key.color); sun.intensity = L.key.intensity * .58; bloom.threshold = 1.05; bloom.strength = bloomBase = .26; sun.position.set(-L.key.direction[0] * 12, -L.key.direction[1] * 12, -L.key.direction[2] * 12);
+  hemi.color.set(L.ambient.color); hemi.groundColor.set(0x1a0c06); hemi.intensity = L.ambient.intensity * .62; scene.environmentIntensity = .3;
   scene.fog = new THREE.Fog(L.fog.color, L.fog.near, L.fog.far);
   const sky = texURL('g3d_gears_sky.jpg'); sky.mapping = THREE.EquirectangularReflectionMapping;
   scene.background = sky; scene.backgroundRotation.set(0, PI / 2, 0);
@@ -1100,7 +1101,7 @@ async function buildGears() {
     const [arena, board, under] = await Promise.all([loadGLB('g3d_gears_arena.glb'), loadGLB('g3d_gears_pieces.glb'), loadGLB('g3d_gears_pit.glb')]);
     // 周圍城鎮：會轉的齒輪保留，其他合併
     collectSpin(arena);
-    arena.traverse(o => { if (/^lamp_/.test(o.name)) { const c = new THREE.Color((o.userData && o.userData.color) || '#FFB656'); const l = new THREE.PointLight(c, 1.6 * ((o.userData && o.userData.power) || .8), 6, 2); o.getWorldPosition(l.position); l.position.y += .15; scene.add(l); } if (/^steam_/.test(o.name)) steamPts.push(o.getWorldPosition(V3())); });
+    arena.traverse(o => { if (/^lamp_/.test(o.name)) { const c = new THREE.Color((o.userData && o.userData.color) || '#FFB656'); const l = new THREE.PointLight(c, 1.2 * ((o.userData && o.userData.power) || .8), 6, 2); o.getWorldPosition(l.position); l.position.y += .15; scene.add(l); } if (/^steam_/.test(o.name)) steamPts.push(o.getWorldPosition(V3())); });
     const still = mergeStatic(arena, o => /^spin_/.test(o.name));
     scene.add(arena, still);
     arena.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
@@ -1115,7 +1116,9 @@ async function buildGears() {
   topDmgTex = texURL('g3d_gears_top_dmg.jpg'); topDmgTex.flipY = false;
   const zones = new THREE.Mesh(new THREE.PlaneGeometry(BW, BD), new THREE.MeshBasicMaterial({ map: zoneTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .32 }));
   zones.rotation.x = -PI / 2; zones.position.y = .004; scene.add(zones); zoneMesh = zones;
-  renderer.toneMappingExposure = .92;
+  renderer.toneMappingExposure = .8;
+  // 自發光的燈絲、熔爐太亮會整片泛白，壓低一點
+  scene.traverse(o => { if (o.isMesh && o.material && o.material.emissiveIntensity > 1) o.material.emissiveIntensity *= .55; });
   if (B.ready) resize();
 }
 function updateGears(dt) {
