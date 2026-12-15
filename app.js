@@ -1586,7 +1586,7 @@ if ($('#b3dMode')) $('#b3dMode').onclick = () => {
     el.classList.toggle('ingame', $('#game').classList.contains('on'));
     // 「對手行動中…」等狀態文字：放在對手名牌左邊，不壓在戰場中央
     const st = $('#status'), pr = $('#plate1').getBoundingClientRect();
-    if (document.body.classList.contains('b3d') && pr.width) Object.assign(st.style, { left: 'auto', bottom: 'auto', transform: 'none', right: Math.round(innerWidth - pr.left + 8) + 'px', top: Math.round(pr.top + pr.height / 2 - 12) + 'px', maxWidth: Math.round(Math.max(150, pr.left - 8 - (innerWidth / 2 + 90))) + 'px', whiteSpace: 'normal', lineHeight: '1.35', textAlign: 'right' });
+    if (document.body.classList.contains('b3d') && pr.width) Object.assign(st.style, { left: 'auto', bottom: 'auto', transform: 'none', right: Math.round(innerWidth - pr.left + 8) + 'px', top: Math.round(pr.top + pr.height / 2 - 12) + 'px', maxWidth: Math.round(Math.max(140, Math.min(280, pr.left - 16 - innerWidth * .4))) + 'px', whiteSpace: '', lineHeight: '', textAlign: '' });
     else Object.assign(st.style, { left: '', bottom: '', transform: '', right: '', top: '', maxWidth: '', whiteSpace: '', lineHeight: '', textAlign: '' });
     // 「通常出勤」提示：放在我方名牌上方，不壓在我方後排
     const nb = $('#nsBadge'), p0 = $('#plate0').getBoundingClientRect();

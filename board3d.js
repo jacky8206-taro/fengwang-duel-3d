@@ -310,7 +310,7 @@ function pileMesh(s, kind) {
     if (s === 1) m.rotation.y = PI;
     m.userData = { kind, s, top: 0 };
     scene.add(m); P[kind] = m;
-    const lb = makeLabel(); lb.position.copy(SIDE[kind][s]).add(V3(0, .02, s === 0 ? CH / 2 + .14 : -(CH / 2 + .14)));
+    const lb = makeLabel(.62, .2); lb.position.copy(SIDE[kind][s]).add(V3(0, .03, s === 0 ? CH / 2 + .12 : -(CH / 2 + .12)));
     P[kind + 'L'] = lb;
   }
   return P[kind];
@@ -330,24 +330,36 @@ function setPile(s, kind, n, topImg) {
 }
 
 /* 數字標籤（攻守、牌堆張數） */
-function makeLabel() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(.62, .155), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
-  m.rotation.x = -PI / 2; m.renderOrder = 3; m.userData = { c, t, txt: null }; scene.add(m); return m;
+function makeLabel(w = 1.3, h = .335) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 132;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
+  m.rotation.x = -PI / 2; m.renderOrder = 6; m.userData = { c, t, txt: null }; scene.add(m); return m;
 }
+/* 原版風格的數字：粗體白字＋深色描邊，攻擊力大、守備力小；數值有變動時攻擊力變綠或紅 */
 function setLabel(m, txt, s, kind) {
   if (!m) return;
   const key = txt + '|' + (kind || '');
   if (m.userData.txt === key) return; m.userData.txt = key;
-  const c = m.userData.c, x = c.getContext('2d'); x.clearRect(0, 0, 256, 64);
+  const c = m.userData.c, x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height);
   m.visible = !!txt;
   if (txt) {
-    x.font = '900 34px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    const w = Math.min(250, x.measureText(txt).width + 30);
-    x.fillStyle = 'rgba(20,6,12,.78)'; x.beginPath(); x.roundRect(128 - w / 2, 6, w, 52, 14); x.fill();
-    x.strokeStyle = kind === 'up' ? 'rgba(120,255,170,.9)' : kind === 'dn' ? 'rgba(255,120,140,.9)' : 'rgba(243,201,105,.85)'; x.lineWidth = 2; x.stroke();
-    x.fillStyle = kind === 'up' ? '#9dffc4' : kind === 'dn' ? '#ff9aaa' : '#ffe9b3'; x.fillText(txt, 128, 33);
+    const F = '"Cinzel","Times New Roman",Georgia,serif';
+    const parts = String(txt).split(' / ');
+    x.textBaseline = 'alphabetic'; x.lineJoin = 'round';
+    const big = 96, small = 62;
+    const segs = parts.length === 2 ? [[parts[0], big, kind === 'up' ? '#8dffbe' : kind === 'dn' ? '#ff8f9f' : '#ffffff'], ['/' + parts[1], small, '#e9e2d0']] : [[parts[0], 80, '#ffffff']];
+    let total = 0; for (const sg of segs) { x.font = '700 ' + sg[1] + 'px ' + F; sg.push(x.measureText(sg[0]).width); total += sg[3]; }
+    const scl = Math.min(1, (c.width - 16) / total);
+    let px = (c.width - total * scl) / 2; const base = 108;
+    x.save(); x.translate(0, 0); x.scale(scl, 1); px /= scl;
+    for (const [tx, sz, col, w] of segs) {
+      x.font = '700 ' + sz + 'px ' + F;
+      x.lineWidth = sz * .16; x.strokeStyle = 'rgba(10,6,4,.92)'; x.strokeText(tx, px, base);
+      x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 8; x.fillStyle = col; x.fillText(tx, px, base); x.shadowBlur = 0;
+      px += w;
+    }
+    x.restore();
   }
   m.userData.t.needsUpdate = true;
 }
@@ -357,7 +369,7 @@ function statLabel(o) {
   if (!show) { if (lb) { lb.visible = false; } return; }
   if (!lb) { lb = makeLabel(); labels.set(o.u, lb); }
   const p = zonePos(o.s, 'mz', o.idx);
-  lb.position.set(p.x, .02, p.z + (o.s === 0 ? CH / 2 + .12 : -(CH / 2 + .12)));
+  lb.position.set(p.x, .03, p.z + (o.s === 0 ? CH / 2 + .1 : -(CH / 2 + .1)));
   const d = DB(o.i);
   const kind = d && d.atk != null ? (o.c.atk > d.atk ? 'up' : o.c.atk < d.atk ? 'dn' : '') : '';
   setLabel(lb, o.c.atk + ' / ' + (o.c.def != null ? o.c.def : '?'), o.s, kind);
@@ -874,7 +886,7 @@ function arenaRect() { const r = $('#arena').getBoundingClientRect(); return r.w
 function hudObstacles() {
   const out = [];
   const add = (sel, pad = 6) => { const el = document.querySelector(sel); if (!el || el.hidden) return; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || getComputedStyle(el).display === 'none') return; out.push({ l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad }); };
-  ['#plate0', '#plate1', '#phaseBtn', '#gear', '#rbtns', '#bEmote', '#status'].forEach(k => add(k));
+  ['#plate0', '#plate1', '#phaseBtn', '#gear', '#rbtns', '#bEmote'].forEach(k => add(k));
   return out;
 }
 let fitKey = '';
@@ -888,7 +900,7 @@ function fit() {
   const L = ir && ir.width > 20 ? ir.right + 8 : 6, Rt = W - 6, T = 4;
   const cs = getComputedStyle(document.documentElement), hhh = (parseFloat(cs.getPropertyValue('--hh')) || 150) * (parseFloat(cs.getPropertyValue('--hv')) || .66);
   const Bt = H - hhh - 4;   // 場上格位要在我方手牌上緣之上；牌組、額外牌組可以到畫面底
-  const obs = hudObstacles();
+  let obs = fit._obs || hudObstacles();
   const pts = [], hw = CW / 2 + .05, hh = CH / 2 + .05;
   const cells = [];
   for (const z of [ROWZ.mz, ROWZ.sz, -ROWZ.mz, -ROWZ.sz]) for (const x of COLX) cells.push([x, z]);
@@ -932,7 +944,16 @@ function fit() {
       }
     }
   }
-  if (!best) best = { d: 12, tx: 0, tz: .4, polar: .5, fov: 40 };
+  if (!best && !fit._relax) {
+    for (const lv of [1, 2]) {
+      fit._relax = lv; fitKey = ''; const keep = obs;
+      fit._obs = lv === 1 ? keep.filter((o, i) => i < 2) : [];
+      const r = fit(); fit._relax = 0; fit._obs = null;
+      if (B._fit && B._fit.ok) return r;
+    }
+  }
+  if (!best) best = { d: 14, tx: 0, tz: .3, polar: CAM_POLAR, fov: CAM_FOV };
+  best.ok = !!best.score || best.score === 0;
   camera.fov = best.fov; camera.updateProjectionMatrix();
   homeT = V3(best.tx, 0, best.tz); homeP = homeT.clone().add(V3(0, Math.cos(best.polar) * best.d, Math.sin(best.polar) * best.d));
   controls.minDistance = best.d * .5; controls.maxDistance = best.d * 1.3;

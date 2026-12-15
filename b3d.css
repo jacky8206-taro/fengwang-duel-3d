@@ -31,3 +31,14 @@ body.b3d.b3dport #game.on~#b3dRot,body.b3d.b3dport #b3dRot.ingame{display:flex}
 body.b3d #oppSay{top:var(--b3dSayTop,110px);bottom:auto;left:auto;right:var(--b3dSayR,10px);translate:none;max-width:min(380px,40vw)}
 body.b3d #oppSay::before{display:none}
 body.b3d #skipHint{top:auto;bottom:max(10px,env(safe-area-inset-bottom,0px))}
+/* 易讀性（參考原版）：狀態提示一行、說明框與卡片資訊不溢出 */
+body.b3d #status{white-space:nowrap!important;text-overflow:ellipsis;overflow:hidden;font-size:12px;letter-spacing:.06em;line-height:1.4!important;padding:4px 14px;border-radius:999px;background:rgba(8,6,4,.72)!important;border:1px solid rgba(233,200,119,.35)}
+body.b3d #b3dCap span{max-height:none;overflow:visible}
+body.b3d #b3dCap{max-height:calc(100dvh - var(--b3dSayTop,80px) - 16px);overflow-y:auto;overscroll-behavior:contain}
+body.b3d #oppSay .ostext{overflow-wrap:anywhere}
+body.b3d.land #cardTip{width:min(66vw,640px);max-height:calc(100dvh - 24px)}
+body.b3d #cardTip .ct-body{max-height:min(46vh,320px);overflow-y:auto;margin-right:0;padding-right:6px}
+body.b3d #cardTip .ct-name{font-size:17px}
+body.b3d #cardTip .ct-meta{font-size:13.5px}
+body.b3d #cardTip .ct-stats{font-size:15px}
+body.b3d #cardTip .ct-txt{font-size:14px;line-height:1.6}
