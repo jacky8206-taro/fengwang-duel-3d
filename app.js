@@ -1032,11 +1032,12 @@ async function play(e, nextView) {
       if (D3()) {
         // 3D：出勤／反轉是卡片飛進格子；發動是卡片在場上浮起、法陣與光柱（不再用中央大卡與魔法陣）
         if (e.k === 'sum' || e.k === 'flip') {
-          sfx(e.k === 'flip' ? 'place' : e.big ? 'summon_big' : 'summon');
+          // 出勤音效的最強音約在 0.6 秒，剛好對上卡片落地；反轉的翻面聲由 3D 動畫自己播
+          if (e.k === 'sum') sfx(e.big && BIGON() ? 'summon_big' : 'summon');
           if (!FAST) await B3D.place(e.u, nextView, { big: e.k === 'sum' && e.big && BIGON() });
           break;
         }
-        sfx(dd.kind === 't' ? 'trap' : 'spell');
+        sfx(dd.kind === 't' ? 'trap' : dd.kind === 's' ? 'spell' : 'declare', dd.kind === 'm' ? { vol: .8 } : null);
         if (FAST) break;
         // 對手發動：說明框照常顯示，但卡片不等說明框，浮起後馬上落回定點；說明框留著讓玩家看完
         const cap = opp ? b3dCaption(e.i, OPPSEC * 1000) : null;
@@ -1081,7 +1082,7 @@ async function play(e, nextView) {
     case 'mats': { const els = (e.us || []).map(u => elOf(u)); if (!FAST) await FWFX.materials(e, els); break; }
     case 'phase': if (!FAST) await FWFX.phase(e.ph, e.p === me); break;
     case 'set': {
-      sfx('place');
+      if (!D3()) sfx('place');   // 3D：蓋放聲在卡片落地時才播
       if (FAST || SKIP) break;
       if (D3()) { await B3D.place(e.u, nextView); break; }
       const zf = findZone(nextView, e.u); if (!zf) break;
@@ -1108,7 +1109,8 @@ async function play(e, nextView) {
       const ac = findCard(e.a); await FWFX.declare(a, rb, ac ? ac.atk : null, e.p === me); break;
     }
     case 'clash': {
-      if (D3()) { sfx('battle'); await B3D.clash(e.a, e.b); break; }
+      // 3D：衝刺、命中、擋下的聲音跟著動畫播（原本錯用了「進入戰鬥階段」的音效）
+      if (D3()) { const bc3 = e.b ? findCard(e.b) : null, def3 = !!(bc3 && bc3.pos === 'def'); await B3D.clash(e.a, e.b, { def: def3, block: def3 && e.av != null && e.dv != null && e.av <= e.dv }); break; }
       const a = elOf(e.a), b = elOf(e.b);
       if (!a) { if (b) { const r = rectOf(b); const n = node('burst', r.x, r.y); await wait(300 * T); n.remove(); } break; }
       const mine = !a.closest('.side-opp'), bc = findCard(e.b);
@@ -1123,7 +1125,7 @@ async function play(e, nextView) {
         const isOpp = !!b.closest('.side-opp');
         if (isOpp) { const atk = bc && bc.atk != null ? bc.atk : (bc && D[bc.i] && D[bc.i].kind === 'm' ? D[bc.i].atk : 0); if (atk >= 2000) aiMaybeEmote(.4, ['04', '12']); }
         else if (Date.now() - aiEmo.stAt < 12000) aiMaybeEmote(.3, ['02', '10']);
-        if (D3()) { sfx('destroy'); await B3D.boom(e.u); break; }
+        if (D3()) { await B3D.boom(e.u); break; }
         const r = rectOf(b); const sz = Math.max(r.w, r.h) * 2.4; vfx('burst', r.x, r.y, sz, sz, 'v-burst', 700 * T + 100); const n = node('burst', r.x, r.y); if (!FAST) FWFX.destroy(r, document.querySelector((isOpp ? '#p1' : '#p0') + ' .pile.gy')); shatter(b); await wait(380 * T); n.remove();
       }
       break;
@@ -1143,7 +1145,7 @@ async function play(e, nextView) {
     case 'link': {
       const st = $('#chainStack'); const x = document.createElement('div'); x.className = 'cl' + (e.p === me ? '' : ' o'); x.style.backgroundImage = BG(e.i); x.innerHTML = '<b>' + e.n + '</b>'; st.appendChild(x); chainEls[e.n] = x;
       CHAIN_LIST[e.n] = { i: e.i, p: e.p }; CHAIN_TOP = Math.max(CHAIN_TOP, e.n);
-      if (D3()) { if (!FAST) { B3D.chainLink(e.n, e.i, e.p); if (e.n >= 2) { sfx('chain'); await wait(420 * T); } } break; }
+      if (D3()) { if (!FAST) { B3D.chainLink(e.n, e.i, e.p); if (e.n >= 2) await wait(420 * T); } break; }
       if (e.n >= 2 && !FAST) { const done = await FWFX.chainLink(e.n, CHAIN_LIST); if (!done) { sfx('chain'); const c = sideCenter(e.p === me); vfx('chain', c.x, c.y + 10, Math.min(innerWidth * .8, 620), Math.min(innerWidth * .8, 620) / 4, 'v-chain', 800 * T + 100); const n = node('cnum', c.x, c.y, e.n); await wait(700 * T); n.remove(); } }
       break;
     }
@@ -1606,10 +1608,10 @@ if ($('#b3dMode')) $('#b3dMode').onclick = () => {
       const a = B3D.proj(-4.9, .08), c = B3D.proj(-2.45, .08);
       if (a && c) {
         const sal = parseFloat(getComputedStyle(document.body).getPropertyValue('--sal')) || 0;
-        const L = Math.round(Math.max(a.x, sal + 8, 6)), Rr = Math.round(c.x);
+        const L = Math.round(Math.max(p0.left, sal + 4, 4)), Rr = Math.round(c.x);   // 左緣對齊我方名牌，右緣停在我方場地左邊
         const nr = nb && nb.offsetParent ? nb.getBoundingClientRect() : null;
         const anchor = Math.min(p0.top, nr && nr.height ? nr.top : p0.top) - 6;
-        ds.setProperty('--b3dSayL', L + 'px'); ds.setProperty('--b3dSayW', Math.max(230, Rr - L) + 'px');
+        ds.setProperty('--b3dSayL', L + 'px'); ds.setProperty('--b3dSayW', Math.max(200, Rr - L - 6) + 'px');
         ds.setProperty('--b3dSayB', Math.round(innerHeight - anchor) + 'px'); ds.setProperty('--b3dSayH', Math.max(90, Math.round(anchor - Math.max(a.y, 40))) + 'px');
       }
     }
@@ -2527,7 +2529,7 @@ try { if (window.self !== window.top) document.body.classList.add('embedded'); }
 layout();
 setTimeout(refreshAiDeckSel, 0);
 window.FWUI = { BG, IMG, STAND, CV, toast, typeLine, show, zoom, whenReady, syncStands, showEmote, EMOTES, joinRoom: code => whenReady(() => join(code)), hostRoom: opt => whenReady(() => host(opt)), spectateRoom: code => whenReady(() => startSpectate(code)), startReplay, refreshAiDeckSel };
-window.__FW = { get V() { return V; }, get PROMPT() { return PROMPT; }, answer, get duel() { return duel; }, set fast(x) { FAST = x; }, get ready() { return loaded >= ASSETS.length; }, get mode() { return MODE; }, get oppLook() { return oppLook; } };
+window.__FW = { IMG, sfx, get V() { return V; }, get PROMPT() { return PROMPT; }, answer, get duel() { return duel; }, set fast(x) { FAST = x; }, get ready() { return loaded >= ASSETS.length; }, get mode() { return MODE; }, get oppLook() { return oppLook; } };
 })();
 // UI26：名牌 LP 數字縮到框內（名稱用 CSS 省略號）
 function fitPlates() {

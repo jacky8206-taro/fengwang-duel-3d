@@ -30,10 +30,13 @@ document.body.classList.toggle('t3d-gears', THEME3D === 'gears');
 const RMQ = matchMedia('(prefers-reduced-motion: reduce)');
 const G = () => window.__FW || {};
 /* app.js 是一般 script，它的全域 let/const 只能用這種方式讀 */
-const glob = name => { try { return new Function('return typeof ' + name + ' === "undefined" ? undefined : ' + name); } catch (e) { return () => undefined; } };
+// app.js 包在函式裡，IMG、BACK 等不是全域變數：先找全域，再找 window.__FW 匯出的
+const glob = name => { let f; try { f = new Function('return typeof ' + name + ' === "undefined" ? undefined : ' + name); } catch (e) { f = () => undefined; } return () => { const v = f(); if (v !== undefined) return v; const F = window.__FW; return F && name in F ? F[name] : undefined; }; };
 const gTT = glob('TT'), gSKIP = glob('SKIP'), gFAST = glob('FAST'), gIMG = glob('IMG'), gBACK = glob('BACK');
 const SPDT = () => { const f = gTT(); return f ? f() : 1; };
 const skipping = () => !!gSKIP() || !!gFAST();
+// 音效：跟著 3D 動畫的時間點播（略過、快轉時不播）
+const S = (n, o) => { const F = window.__FW; if (skipping() || !F || !F.sfx) return; try { F.sfx(n, o); } catch (e) { } };
 const DB = i => (window.FW && FW.D && i) ? FW.D[i] : null;
 
 /* ---------- 尺寸與牌區 ---------- */
@@ -462,14 +465,14 @@ async function landAnim(m, o, opt = {}) {
   if (o.fu) burst(m.position, { n: 20, col, spd: 1, size: .08, grav: -.5, life: .6 });
   await wait(.06 * T);
   await moveTo(m, { pos: t.pos, quat: t.quat }, .14 * T, E.in);
-  if (o.fu) impact(t.pos, col, 1); else { ring(t.pos, COL.white, 1.6, .4); shake(.025, .2); }
+  if (o.fu) impact(t.pos, col, 1); else { ring(t.pos, COL.white, 1.6, .4); shake(.025, .2); S('place'); }
   m.userData.anim = false;
 }
 async function bigLand(m, o) {
   const t = slotTransform(o), P = t.pos, T = SPDT();
   pillar(P, COL.gold, 4.5, 1.1 * T, .5, .3); rune(P, COL.gold, 2.6, 1.4 * T);
   await landAnim(m, o, { col: COL.gold });
-  ring(P, COL.fire, 4, .7); bloomPulse(.8, .6);
+  ring(P, COL.fire, 4, .7); bloomPulse(.8, .6); S('impact', { vol: .7 });
 }
 async function aceAnim(m, o) {
   const t = slotTransform(o), P = t.pos, T = SPDT();
@@ -491,7 +494,7 @@ async function aceAnim(m, o) {
   camTo(hover.clone(), hover.clone().add(camOff), 1.1 * T);
   { const p0 = m.position.clone(), q0 = m.quaternion.clone(), qT = Q(-.18, face, 0);
     await tween(1.1 * T, k => { m.position.lerpVectors(p0, hover, k); m.quaternion.slerpQuaternions(q0, qT, k).premultiply(Q(0, PI * 2 * k, 0)); m.scale.setScalar(1 + .05 * k); }, E.io); }
-  flashDOM(.45); bloomPulse(.9, .9); shake(.05, .4);
+  flashDOM(.45); bloomPulse(.9, .9); shake(.05, .4); S('summon', { rate: .9 });
   ring(hover.clone().setY(0), COL.gold, 5, .7); burst(hover.clone().add(V3(0, 0, -.3)), { n: 70, col: COL.gold, spd: 3.5, up: .6, size: .09, grav: 1.2, life: 1.1 });
   holoMat.uniforms.o.value = .6;
   const d = DB(o.i);
@@ -500,7 +503,7 @@ async function aceAnim(m, o) {
   camTo(keepT, keepP, .75 * T);
   await moveTo(m, { pos: P.clone().add(V3(0, .6, 0)), quat: qZone(o.s, true, false).clone().multiply(Q(o.s === 0 ? .35 : -.35, 0, 0)), scale: 1 }, .45 * T, E.io);
   await moveTo(m, { pos: P, quat: t.quat }, .13 * T, E.in);
-  impact(P, COL.gold, 1.5); ring(P, COL.fire, 5, .8); flashDOM(.25);
+  impact(P, COL.gold, 1.5); ring(P, COL.fire, 5, .8); flashDOM(.25); S('impact');
   holoMat.uniforms.o.value = .4;
   vignette(0);
   tween(.8, k => { hemi.intensity = .35 + .7 * k; sun.intensity = .5 + 1.2 * k; warm.intensity = 4 * (1 - k); }, E.out);
@@ -536,6 +539,7 @@ async function toPileAnim(m, s, kind) {
     every(.45 * T, () => { for (let i = 0; i < Math.round(3 * pScale); i++) emit(m.position.clone().add(V3(R(-.3, .3), R(-.1, .2), R(-.3, .3))), V3(R(-.3, .3), R(.6, 1.6), R(-.3, .3)), COL.purple, R(.06, .11), R(.4, .7), 0, 1); });
   }
   await moveTo(m, { pos: P, quat: qZone(s, true, false), scale: 1 }, .45 * T, E.io, .8);
+  S(kind === 'rm' ? 'absorb' : 'place', kind === 'rm' ? { vol: .8 } : { vol: .55, rate: 1.15 });
   glowUnder(SIDE[kind][s], kind === 'rm' ? COL.purple : COL.gold, 1.1, .45 * T);
   disposeMesh(m);
 }
@@ -556,6 +560,7 @@ async function flipAnim(m, o) {
   await moveTo(m, { pos: t.pos.clone().add(V3(0, .35, 0)) }, .12 * T, E.out);
   await moveTo(m, { quat: t.quat }, .22 * T, E.io);
   await moveTo(m, { pos: t.pos }, .1 * T, E.in);
+  S('place', { rate: .85 });
   if (o.fu) ring(t.pos, COL.gold, 1.8, .4);
   m.userData.anim = false;
 }
@@ -740,7 +745,7 @@ async function actStart(e, next) {
   const stopV = runeHold(behind, col, 2.6, face, ktex2);
   pillar(V3(0, 0, C.z), col, 5, 1.2 * T, .6);
   await moveTo(m, { pos: C, quat: face, scale: 1.55 }, .45 * T, E.out, .4);
-  ring(C.clone().setY(.03), col, 3.5, .7); burst(C, { n: 50, col, spd: 2.5, up: .6, size: .09, grav: .6 }); flashDOM(.18);
+  ring(C.clone().setY(.03), col, 3.5, .7); burst(C, { n: 50, col, spd: 2.5, up: .6, size: .09, grav: .6 }); flashDOM(.18); S('absorb', { vol: .6, rate: 1.3 });
   const f0 = m.userData.front; f0.emissive.setRGB(...col);
   const glow = every(99, () => { f0.emissiveIntensity = .12 + .08 * Math.sin(T0 * 6); m.position.y = C.y + Math.sin(T0 * 2.2) * .04; });
   act = { kind: 'show', m, s, from, col, u, i: e.i, stop: () => { stopB(); stopV(); }, glowStop: () => { glow.cancel = true; } };
@@ -762,6 +767,7 @@ async function actEnd() {
   const P = SIDE.gy[a.s].clone().setY(.2);
   burst(m.position, { n: 30, col: a.col, spd: 1.8, size: .08, grav: .5, life: .6 });
   await moveTo(m, { pos: P, quat: qZone(a.s, true, false), scale: 1 }, .4 * T, E.io, .6);
+  S('place', { vol: .55, rate: 1.15 });
   glowUnder(SIDE.gy[a.s], a.col, 1.1, .4 * T);
   disposeMesh(m);
   if (cur && !cur[a.s].gy.includes(a.i)) { cur[a.s].gy.push(a.i); setPile(a.s, 'gy', cur[a.s].gy.length, a.i); }
@@ -785,11 +791,13 @@ function chainLink(n, i, p) {
   chainMarks.set(n, mark);
   tickers.push(dt => { if (!chainMarks.has(n) && mark.dead) return false; mark.k = Math.min(1, mark.k + dt * 4); g.scale.setScalar(E.out(mark.k)); camera.getWorldQuaternion(g.quaternion); disc.rotateZ(dt * 1.6); if (mark.anchor && mark.anchor.parent) { mark.anchor.getWorldPosition(g.position); g.position.y += .75; } return !mark.dead; });
   ring(P.clone().setY(.03), col, 2.6, .6); burst(at, { n: 30, col, spd: 1.6, size: .08, grav: 0, life: .6 });
+  S('chain', { rate: 1 + Math.min(4, Math.max(0, n - 1)) * .05, vol: n >= 2 ? 1 : .6 });
   if (!skipping()) { tween(.25, k => { g.scale.setScalar(1 + .4 * Math.sin(PI * k)); }, E.lin); }
 }
 async function chainRes(n) {
   const mk = chainMarks.get(n); if (!mk) return; chainMarks.delete(n);
   const p = mk.g.position.clone();
+  S('chain_break', { vol: .6 });
   if (!skipping()) { burst(p, { n: 40, col: mk.col, spd: 2.2, size: .09, grav: 0, life: .5 }); ring(p.clone().setY(.03), mk.col, 2.2, .45); await tween(.22 * SPDT(), k => { mk.g.scale.setScalar(1 + k * .8); mk.disc.material.opacity = .9 * (1 - k); mk.num.material.opacity = 1 - k; }, E.out); }
   mk.dead = true; scene.remove(mk.g); mk.disc.geometry.dispose(); mk.disc.material.dispose(); mk.num.geometry.dispose(); mk.num.material.map.dispose(); mk.num.material.dispose();
 }
@@ -798,6 +806,7 @@ async function actLift(o) {
   const m = o.m, t = slotTransform(o), T = SPDT(), P = t.pos;
   m.userData.anim = true;
   const d = DB(o.i), trap = d && d.kind === 't', col = trap ? COL.pink : COL.teal;
+  S(trap ? 'trap' : 'spell');
   await moveTo(m, { pos: P.clone().add(V3(0, .9, o.s === 0 ? .25 : -.25)), quat: qZone(o.s, true, false).clone().multiply(Q(o.s === 0 ? .75 : -.75, 0, 0)) }, .35 * T, E.out);
   pillar(P, col, 4, 1 * T, .45); ring(P, col, 3, .7);
   every(.6 * T, () => { for (let i = 0; i < Math.round(4 * pScale); i++) emit(m.position.clone().add(V3(R(-.35, .35), R(-.45, .45), R(-.05, .05))), V3(R(-.2, .2), R(1, 2.2), R(-.2, .2)), col, R(.06, .11), R(.5, .8), 0, .8); });
@@ -812,7 +821,7 @@ async function boom(u) {
   const o = cards.get(u); if (!o) return;
   cards.delete(u); dropLabel(u);
   const d = DB(o.i);
-  shatter(o.m, COL.fire); shake(.05, .3);
+  shatter(o.m, COL.fire); shake(.05, .3); S('destroy');
   setTimeout(() => disposeMesh(o.m), 50);
   await wait(.35 * SPDT());
 }
@@ -821,7 +830,7 @@ async function declare(a, b) {
   const m = o.m, T = SPDT();
   const tp = b && cards.get(b) ? cards.get(b).m.position.clone() : V3(0, .6, o.s === 0 ? -2.9 : 2.9);
   const A0 = slotTransform(o).pos, dir = tp.clone().sub(A0).setY(0).normalize(), yaw = Math.atan2(-dir.x, -dir.z);
-  m.userData.anim = true;
+  m.userData.anim = true; S('declare');
   await moveTo(m, { pos: A0.clone().add(V3(0, .75, 0)).addScaledVector(dir, -.35), quat: Q(0, yaw, 0).multiply(Q(-1.15, 0, 0)) }, .3 * T, E.out);
   if (b && cards.get(b)) { const tm = cards.get(b).m; tm.userData.front.emissive.setRGB(1, .2, .1); tween(.5 * T, k => { tm.userData.front.emissiveIntensity = .4 * Math.sin(PI * k); }, E.lin); }
   await wait(.15 * T);
@@ -835,9 +844,11 @@ async function clash(a, b, opt = {}) {
   m.userData.anim = true;
   if (!skipping()) {
     if (Math.abs(m.position.y - A0.pos.y) < .1) await moveTo(m, { pos: A0.pos.clone().add(V3(0, .75, 0)).addScaledVector(dir, -.35), quat: Q(0, yaw, 0).multiply(Q(-1.15, 0, 0)) }, .25 * T, E.out);
+    S('dash');
     every(.18 * T, () => { for (let i = 0; i < Math.round(5 * pScale); i++) emit(m.position.clone(), V3(R(-.4, .4), R(-.2, .4), R(-.4, .4)).addScaledVector(dir, -2), COL.fire, R(.08, .13), R(.25, .45), 0, 2); });
     await moveTo(m, { pos: tgt ? tp.clone().add(V3(0, .28, 0)).addScaledVector(dir, -.2) : tp, quat: Q(0, yaw, 0).multiply(Q(-1.45, 0, 0)) }, .17 * T, E.in);
     impact(tgt ? tp : tp.clone().setY(0), COL.fire, 1.35); flashDOM(.22); bloomPulse(1, .5);
+    S('impact'); if (opt.block) S('block', { delay: .03 }); else if (opt.def) S('chain_break', { vol: .7, rate: .8 });
     if (!tgt) shake(.09, .45);
     await wait(.18 * T);
     await moveTo(m, { pos: A0.pos, quat: A0.quat }, .35 * T, E.io, .3);
@@ -853,7 +864,7 @@ async function deckDrop(s) {
   if (skipping()) { m.position.copy(P); return; }
   m.position.copy(P).add(V3(s ? -.6 : .6, 5, s ? -1 : 1)); m.rotation.z = s ? 1.4 : -1.4;
   await tween(.62 * T + .1, k => { m.position.lerpVectors(P.clone().add(V3(s ? -.6 : .6, 5, s ? -1 : 1)), P, k); m.rotation.z = (s ? 1.4 : -1.4) * (1 - k); }, E.in);
-  m.rotation.z = 0; impact(SIDE.deck[s].clone().setY(.02), COL.gold, .9);
+  m.rotation.z = 0; impact(SIDE.deck[s].clone().setY(.02), COL.gold, .9); S('impact', { vol: .55 });
 }
 async function intro() {
   if (skipping()) return;
@@ -1359,6 +1370,7 @@ function embers(dt) {
 function resize() {
   if (!renderer) return;
   const W = innerWidth, H = innerHeight;
+  if (Math.abs(renderer.getPixelRatio() - prFor()) > .01) renderer.setPixelRatio(prFor());
   renderer.setSize(W, H); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(W, H);
   fit();
   if (!camLock) { camera.position.copy(homeP); controls.target.copy(homeT); camera.lookAt(controls.target); }
@@ -1366,10 +1378,16 @@ function resize() {
   layoutHand(); layoutOppHand();
   try { dispatchEvent(new Event('b3dfit')); } catch (e) { }
 }
+// 解析度：高品質照手機的實際像素密度算（iPhone 是 3 倍），但整張畫面最多約 300 萬像素，避免太燙太卡
+function prFor() {
+  const dpr = window.devicePixelRatio || 1;
+  if (quality !== 'high') return Math.min(dpr, 1.5);
+  return Math.min(dpr, Math.max(2, Math.sqrt(3.0e6 / Math.max(1, innerWidth * innerHeight))));
+}
 function setQuality(q) {
   quality = q === 'std' ? 'std' : 'high';
   const hi = quality === 'high';
-  renderer.setPixelRatio(hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.25));
+  renderer.setPixelRatio(prFor());
   sun.castShadow = hi; bloom.enabled = hi; pScale = hi ? 1 : .55; if (lavaMat) lavaMat.uniforms.oct.value = hi ? 5 : 3;
   resize();
 }
@@ -1393,7 +1411,8 @@ function init() {
   controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: false, enablePan: false, enableZoom: false, enableRotate: false });
   controls.enabled = false;   // 視角固定，玩家不能轉鏡頭；只有演出時由程式移動
-  composer = new EffectComposer(renderer);
+  // 後製畫面用 4 倍多重取樣：透過 EffectComposer 渲染時，renderer 本身的 antialias 不會生效，卡片邊緣才會鋸齒、糊
+  composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
   composer.addPass(new RenderPass(scene, camera));
   const hp = new RenderPass(hud, camera); hp.clear = false; hp.clearDepth = true; composer.addPass(hp);
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .32, .4, .93); composer.addPass(bloom);
