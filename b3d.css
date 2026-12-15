@@ -107,3 +107,29 @@ body.b3d.t3d-gears #banner[data-t="對手的回合"] span{background-image:url(g
 body.b3d.t3d-gears #banner[data-t="決鬥開始"] span{background-image:url(gg_banner_start.webp)!important}
 body.b3d.t3d-gears #banner[data-t="你的回合"] span>*,body.b3d.t3d-gears #banner[data-t="對手的回合"] span>*,body.b3d.t3d-gears #banner[data-t="決鬥開始"] span>*{visibility:hidden}
 body.b3d.t3d-gears .actbtn.act-btn .actico{background-image:url(gg_act_eff.webp)!important}
+/* ===== 第四輪：新款 iPhone 圓角與動態島、對手說明框移到我方左下、卡片屬性入座、選卡不被裁切 ===== */
+body.b3d{--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-bottom,0px)}
+/* 四角的按鈕與名牌往內縮，避開螢幕圓角；右側中間的階段錶盤避開動態島 */
+body.b3d.land #gear{left:calc(8px + var(--sal)*.45)!important;top:calc(8px + var(--sal)*.12)!important}
+body.b3d.land .plate.me{left:calc(4px + var(--sal)*.45)!important;bottom:calc(6px + var(--sal)*.12)!important}
+body.b3d.land .plate.opp{right:calc(4px + var(--sar)*.45)!important;top:calc(4px + var(--sar)*.12)!important}
+body.b3d.land #rbtns{right:calc(8px + var(--sar)*.45)!important;bottom:calc(8px + var(--sar)*.12)!important}
+body.b3d.land #phaseBtn{right:max(14px,calc(var(--sar) + 2px))!important}
+body.b3d.land #pickBar #pkBtns{right:calc(106px + var(--sar)*.6)}
+/* 對手出招的說明框：我方左下角空地 */
+body.b3d #oppSay,body.b3d #b3dCap{top:auto!important;right:auto!important;translate:none;left:var(--b3dSayL,12px)!important;bottom:var(--b3dSayB,150px)!important;width:var(--b3dSayW,300px)!important;max-width:none!important;max-height:var(--b3dSayH,180px)!important;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
+body.b3d #oppSay{padding:9px 12px 9px 10px;gap:8px}
+body.b3d #oppSay .osav{width:34px;height:34px;font-size:16px;flex:none}
+body.b3d #oppSay .osname{font-size:11.5px}
+body.b3d #oppSay .ostext{font-size:13.5px;line-height:1.5}
+body.b3d #b3dCap{animation-name:b3dCapInL}
+@keyframes b3dCapInL{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+/* 卡片資訊的屬性字放進右上角的齒輪圓座（底圖 800×573，圓座中心在 (710,96)） */
+body.b3d.t3d-gears #cardTip .ct-attr{right:-30px;top:-2px;width:34px;height:34px;font-size:15px}
+body.b3d #cardTip .ct-body{min-height:0}
+/* 選卡視窗：卡片依可用高度縮小，整張都看得到 */
+body.b3d.land #modal .modalin{max-height:calc(100dvh - 16px)}
+body.b3d.land #mBody{flex:1 1 auto;align-items:center;overflow-y:auto}
+body.b3d.land #mBody .th{width:clamp(64px,calc((100dvh - 268px)*.69),116px)}
+body.b3d.land #mBody .th.sel .card{transform:none}
+body.b3d.land #modal .mhint{display:none}

@@ -676,6 +676,12 @@ function placeBubble() {
   }
   const cx = Math.max(bw / 2 + 8, Math.min(innerWidth - bw / 2 - 8, r.left + r.width / 2));
   const tipEl = $('#cardTip');
+  if (D3() && r.top - 8 - bh >= 4) {
+    // 3D：出勤、蓋放等按鈕一律在卡片上方，不蓋住卡片；卡片資訊框太長就縮短（內文可捲動）
+    b.style.left = cx + 'px'; b.style.top = (r.top - 8) + 'px';
+    if (tipEl && !tipEl.hidden) { tipEl.style.maxHeight = ''; const tr = tipEl.getBoundingClientRect(), lim = r.top - 8 - bh - 8; if (tr.bottom > lim) tipEl.style.maxHeight = Math.max(110, Math.round(lim - tr.top)) + 'px'; }
+    return;
+  }
   const tipBot = (narrow() && tipEl && !tipEl.hidden) ? tipEl.getBoundingClientRect().bottom + 6 : 8;
   b.style.left = cx + 'px';
   if (r.top - 8 - bh >= tipBot) {
@@ -686,7 +692,7 @@ function placeBubble() {
   }
 }
 function closeBubble() {
-  $('#bubble').hidden = true;
+  $('#bubble').hidden = true; { const t = $('#cardTip'); if (t) t.style.maxHeight = ''; }
   bubbleFor = null; bubbleOpts = [];
   clearSel();
 }
@@ -1574,6 +1580,7 @@ if ($('#b3dMode')) $('#b3dMode').onclick = () => {
   B3D.reset(); b3dLabel(); relayoutSoon(); render();
 };
 /* 3D 版只支援橫向：直拿手機時蓋上提示，可以改用 2D 盤面或全螢幕轉橫向 */
+(function saDebug() { const v = new URLSearchParams(location.search).get('sa'); if (v) document.body.style.cssText += ';--sal:' + (+v) + 'px;--sar:' + (+v) + 'px;--sab:21px'; })();
 (function b3dRotate() {
   const el = document.createElement('div'); el.id = 'b3dRot';
   el.innerHTML = '<svg viewBox="0 0 64 64" fill="none" stroke="#f3c969" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="6" width="24" height="44" rx="4"/><path d="M29 44h6"/><path d="M50 30a20 20 0 0 1-8 18M42 48l1-6M42 48l-6-1"/></svg><b>請把手機轉成橫向</b><p>3D 盤面跟 Master Duel 一樣以橫向遊玩，<br>牌卡會比較大、看得清楚。</p>';
@@ -1593,7 +1600,21 @@ if ($('#b3dMode')) $('#b3dMode').onclick = () => {
     if (nb) { if (document.body.classList.contains('b3d') && p0.width) Object.assign(nb.style, { left: Math.round(p0.left + 8) + 'px', right: 'auto', top: 'auto', transform: 'none', translate: 'none', bottom: Math.round(innerHeight - p0.top + 8) + 'px' }); else Object.assign(nb.style, { left: '', right: '', top: '', transform: '', translate: '', bottom: '' }); }
     // 對手的發話框、發動說明：放在對手名牌下方（右側），不蓋住戰場中央
     if (pr.width) { document.documentElement.style.setProperty('--b3dSayTop', Math.round(pr.bottom + 8) + 'px'); document.documentElement.style.setProperty('--b3dSayR', Math.max(6, Math.round(innerWidth - pr.right)) + 'px'); }
+    // 3D：對手出招的說明框改放在我方左下角的空地（中線以下、我方同仁區左邊、「通常出勤」提示上方）
+    const ds = document.documentElement.style;
+    if (document.body.classList.contains('b3d') && window.B3D && B3D.proj && p0.width) {
+      const a = B3D.proj(-4.9, .08), c = B3D.proj(-2.45, .08);
+      if (a && c) {
+        const sal = parseFloat(getComputedStyle(document.body).getPropertyValue('--sal')) || 0;
+        const L = Math.round(Math.max(a.x, sal + 8, 6)), Rr = Math.round(c.x);
+        const nr = nb && nb.offsetParent ? nb.getBoundingClientRect() : null;
+        const anchor = Math.min(p0.top, nr && nr.height ? nr.top : p0.top) - 6;
+        ds.setProperty('--b3dSayL', L + 'px'); ds.setProperty('--b3dSayW', Math.max(230, Rr - L) + 'px');
+        ds.setProperty('--b3dSayB', Math.round(innerHeight - anchor) + 'px'); ds.setProperty('--b3dSayH', Math.max(90, Math.round(anchor - Math.max(a.y, 40))) + 'px');
+      }
+    }
   };
+  addEventListener('b3dfit', () => setTimeout(upd, 30));
   addEventListener('resize', upd); new MutationObserver(upd).observe($('#game'), { attributes: true, attributeFilter: ['class'] });
   new MutationObserver(upd).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   upd();

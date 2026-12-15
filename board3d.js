@@ -44,8 +44,7 @@ const SIDE = {
   // 照 Master Duel 原版：右側由上而下是辭退區、休假區、牌組，場地在左側最外面；對手全部點對稱。已移除額外牌組
   deck: [V3(3.3, 0, 2.3), V3(-3.3, 0, -2.3)],
   gy: [V3(3.3, 0, 1.25), V3(-3.3, 0, -1.25)],
-  rm: [V3(3.3, 0, .2), V3(-3.3, 0, -.2)],
-  fz: [V3(-4.35, 0, .62), V3(4.35, 0, -.62)]
+  rm: [V3(4.35, 0, 1.25), V3(-4.35, 0, -1.25)]   // 辭退區移到休假區外側；場地格已取消（沒有額外牌組玩法）
 };
 const EMZ = [];
 const zonePos = (s, zt, i) => s === 0 ? V3(COLX[i], Y0, ROWZ[zt]) : V3(COLX[4 - i], Y0, -ROWZ[zt]);
@@ -115,7 +114,6 @@ function makeTextures() {
     for (const s of [0, 1]) {
       const f = s === 1, P = k => SIDE[k][s];
       rr(P('deck').x, P('deck').z, ...PILE, '牌組', f); rr(P('gy').x, P('gy').z, ...PILE, '休假區', f);
-      rr(P('fz').x, P('fz').z, ...PILE, '場地', f);
       rr(P('rm').x, P('rm').z, ...RMC, '辭退區', f);
     }
   });
@@ -912,7 +910,7 @@ function fit() {
   const cells = [];
   for (const z of [ROWZ.mz, ROWZ.sz, -ROWZ.mz, -ROWZ.sz]) for (const x of COLX) cells.push([x, z]);
   for (const p of EMZ) cells.push([p.x, p.z]);
-  for (const k of ['gy', 'rm', 'fz']) for (const s of [0, 1]) cells.push([SIDE[k][s].x, SIDE[k][s].z + (k !== 'fz' ? (s === 0 ? .3 : -.3) : 0)]);
+  for (const k of ['gy', 'rm']) for (const s of [0, 1]) cells.push([SIDE[k][s].x, SIDE[k][s].z + (s === 0 ? .3 : -.3)]);
   cells.push([SIDE.deck[1].x, SIDE.deck[1].z]);
   for (const [x, z] of cells) pts.push([x - hw, z - hh, 0], [x + hw, z - hh, 0], [x + hw, z + hh, 0], [x - hw, z + hh, 0]);
   // 我方牌組、額外牌組（畫面左右下角）：可以低過手牌上緣，但要在畫面內、不被名牌擋住
@@ -1124,7 +1122,7 @@ async function gearsKit(ids) {
   try {
     const [trays, field] = await Promise.all([loadGLB('g3d_gears_trays.glb'), loadGLB('g3d_gears_field.glb')]);
     const src = {}; trays.traverse(o => { if (/^tray_/.test(o.name)) src[o.name] = o; }); field.traverse(o => { if (/^tray_/.test(o.name)) src[o.name] = o; });
-    const put = { deck: 'tray_deck', gy: 'tray_gy', rm: 'tray_rm', fz: 'tray_field' };
+    const put = { deck: 'tray_deck', gy: 'tray_gy', rm: 'tray_rm' };
     for (const s of [0, 1]) {
       if ((sideTheme[s] || ids[s]) !== 'gears') continue;
       for (const k in put) {
@@ -1366,6 +1364,7 @@ function resize() {
   if (!camLock) { camera.position.copy(homeP); controls.target.copy(homeT); camera.lookAt(controls.target); }
   pMat.uniforms.pr.value = renderer.getPixelRatio() * innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   layoutHand(); layoutOppHand();
+  try { dispatchEvent(new Event('b3dfit')); } catch (e) { }
 }
 function setQuality(q) {
   quality = q === 'std' ? 'std' : 'high';
@@ -1443,6 +1442,8 @@ Object.assign(B, {
   theme: () => THEME3D, themes: THEMES3D,
   setTheme(t) { if (!THEMES3D[t] || t === THEME3D) return; try { localStorage.setItem('fwduel3d-theme', t); } catch (e) { } location.reload(); },
   /* 某一方半場中央在螢幕上的位置（給 DOM 的傷害數字用） */
+  // 盤面座標 (x, z) 在固定鏡頭下的畫面位置（不受動畫中的鏡頭移動影響），給 HUD 排版用
+  proj(x, z) { if (!camera) return null; const c = camera.clone(); c.position.copy(homeP); c.lookAt(homeT); c.updateMatrixWorld(); const v = V3(x, 0, z).project(c); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; },
   sidePt(side) { if (!camera) return null; const v = V3(0, .3, side === 0 ? 1.6 : -1.6).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; },
   _cards() { return [...cards.values()].map(o => { const mp = o.m.userData.front.map, im = mp && mp.image; return { u: o.u, i: o.i, s: o.s, zt: o.zt, idx: o.idx, fu: o.fu, def: o.def, vis: o.m.visible, par: o.m.parent === scene ? 'scene' : o.m.parent ? 'hud' : 'none', img: im ? String(im.src || im.currentSrc || '').split('/').pop() + ':' + (im.naturalWidth || im.width || 0) : 'none' }; }); },
   _dbg() { return { hand: handRoot.children.map(m => ({ p: m.position.toArray().map(x => +x.toFixed(2)), s: +m.scale.x.toFixed(3), h: m.userData.home ? m.userData.home.pos.toArray().map(x => +x.toFixed(2)) : null, hs: m.userData.home ? +m.userData.home.s.toFixed(3) : null, a: !!m.userData.anim, v: m.visible })), band: handBand(), hv: handRoot.visible }; }
