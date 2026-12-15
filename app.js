@@ -995,6 +995,18 @@ async function fastSummonFly(e, nextView, T) {
   await wait(Math.round(60 * Math.min(1.1, T)));
   return true;
 }
+/* 3D 模式：對手發動時，在畫面下方簡單顯示卡名與效果，點一下或時間到就繼續 */
+async function b3dCaption(i, dur) {
+  const d = D[i] || {}; if (!d.name) { await wait(700); return; }
+  const el = document.createElement('div'); el.id = 'b3dCap';
+  el.innerHTML = '<b></b><span></span><i>點一下畫面繼續</i>';
+  el.querySelector('b').textContent = d.name; el.querySelector('span').textContent = TXT[i] || '';
+  document.body.appendChild(el);
+  let done; const tap = new Promise(r => { done = r; }); const h = () => done();
+  setTimeout(() => addEventListener('pointerdown', h, { once: true }), 400);
+  await Promise.race([wait(dur), tap]); removeEventListener('pointerdown', h);
+  el.classList.add('out'); setTimeout(() => el.remove(), 220);
+}
 async function play(e, nextView) {
   const me = V ? V.me : 0; const T = TT();
   switch (e.t) {
@@ -1008,10 +1020,18 @@ async function play(e, nextView) {
       const opp = MODE === 'spectate' ? false : (e.p !== me), dd = D[e.i] || {};
       if (opp && e.k === 'act' && (dd.kind === 's' || dd.kind === 't')) aiEmo.stAt = Date.now();
       if (D3()) {
-        // 3D：卡片先飛到場上（王牌有專屬演出），自己出勤就不再跳中央大卡
-        const onField = !!findZone(nextView, e.u);
-        if (onField && (e.k === 'sum' || e.k === 'flip' || e.k === 'act')) await B3D.place(e.u, nextView, { big: e.k === 'sum' && e.big && BIGON(), act: e.k === 'act' });
-        if (e.k === 'sum' && (!opp || (e.big && BIGON()))) { sfx(e.big ? 'summon_big' : 'summon'); break; }
+        // 3D：出勤／反轉是卡片飛進格子；發動是卡片在場上浮起、法陣與光柱（不再用中央大卡與魔法陣）
+        if (e.k === 'sum' || e.k === 'flip') {
+          sfx(e.k === 'flip' ? 'place' : e.big ? 'summon_big' : 'summon');
+          if (!FAST) await B3D.place(e.u, nextView, { big: e.k === 'sum' && e.big && BIGON() });
+          break;
+        }
+        sfx(dd.kind === 't' ? 'trap' : 'spell');
+        if (FAST) break;
+        await B3D.actStart(e, nextView);
+        if (opp) await b3dCaption(e.i, OPPSEC * 1000); else await wait(560 * T);
+        await B3D.actEnd();
+        break;
       }
       if (!D3() && !opp && e.k === 'sum' && !e.big && !e.sp && !FAST) {
         const flew = await fastSummonFly(e, nextView, T);
@@ -1110,17 +1130,19 @@ async function play(e, nextView) {
     case 'link': {
       const st = $('#chainStack'); const x = document.createElement('div'); x.className = 'cl' + (e.p === me ? '' : ' o'); x.style.backgroundImage = BG(e.i); x.innerHTML = '<b>' + e.n + '</b>'; st.appendChild(x); chainEls[e.n] = x;
       CHAIN_LIST[e.n] = { i: e.i, p: e.p }; CHAIN_TOP = Math.max(CHAIN_TOP, e.n);
+      if (D3()) { if (!FAST) { B3D.chainLink(e.n, e.i, e.p); if (e.n >= 2) { sfx('chain'); await wait(420 * T); } } break; }
       if (e.n >= 2 && !FAST) { const done = await FWFX.chainLink(e.n, CHAIN_LIST); if (!done) { sfx('chain'); const c = sideCenter(e.p === me); vfx('chain', c.x, c.y + 10, Math.min(innerWidth * .8, 620), Math.min(innerWidth * .8, 620) / 4, 'v-chain', 800 * T + 100); const n = node('cnum', c.x, c.y, e.n); await wait(700 * T); n.remove(); } }
       break;
     }
     case 'res': {
       if (!CHAIN_LIST[e.n] && e.i) CHAIN_LIST[e.n] = { i: e.i, p: e.p };
+      if (D3()) { if (!FAST) await B3D.chainRes(e.n); const x3 = chainEls[e.n]; if (x3) x3.remove(); delete chainEls[e.n]; delete CHAIN_LIST[e.n]; break; }
       if (!FAST) await FWFX.chainResolve(e.n, CHAIN_LIST, CHAIN_TOP);
       if (CHAIN_TOP >= 2 && !BIGON()) sfx('chain_break', { vol: .6 });
       const x = chainEls[e.n]; if (x) { if (!FAST) FWFX.miniBreak(x); x.classList.add('res'); await wait(300 * T); x.remove(); delete chainEls[e.n]; }
       delete CHAIN_LIST[e.n]; break;
     }
-    case 'chainEnd': $('#chainStack').innerHTML = ''; chainEls = {}; CHAIN_LIST = {}; CHAIN_TOP = 0; FWFX.clearChain(); break;
+    case 'chainEnd': if (window.B3D && B3D.chainEnd) B3D.chainEnd(); $('#chainStack').innerHTML = ''; chainEls = {}; CHAIN_LIST = {}; CHAIN_TOP = 0; FWFX.clearChain(); break;
   }
 }
 function sayable(m) {

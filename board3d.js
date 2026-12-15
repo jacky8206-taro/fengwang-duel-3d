@@ -65,12 +65,23 @@ const cssURL = css => { const m = /url\(["']?([^"')]+)["']?\)/.exec(css || ''); 
 const backURL = s => { const f = gBACK(); return f ? cssURL(f(s)) : 'c00.webp'; };
 
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
-let softTex, pillarTex, ringTex, zoneTex;
+let softTex, pillarTex, ringTex, zoneTex, runeTex;
 
 function makeTextures() {
   softTex = canvasTex(64, 64, (c, w) => { const r = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.18, 'rgba(255,255,255,.7)'); r.addColorStop(.45, 'rgba(255,255,255,.18)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, w, w); });
   pillarTex = canvasTex(8, 128, (c, w, h) => { const r = c.createLinearGradient(0, h, 0, 0); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.3, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, w, h); });
   ringTex = canvasTex(256, 256, (c, w) => { const r = c.createRadialGradient(w / 2, w / 2, w * .3, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(.7, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, w, w); });
+  runeTex = canvasTex(512, 512, (c, w) => {
+    const C = w / 2; c.translate(C, C); c.strokeStyle = '#fff'; c.fillStyle = '#fff'; c.shadowColor = '#fff'; c.shadowBlur = 8;
+    const circ = (r, lw) => { c.lineWidth = lw; c.beginPath(); c.arc(0, 0, r, 0, PI * 2); c.stroke(); };
+    circ(240, 6); circ(222, 2); circ(160, 4); circ(150, 1.5); circ(70, 3);
+    for (let k = 0; k < 72; k++) { const a = k / 72 * PI * 2, r0 = 224, r1 = k % 3 ? 232 : 240; c.lineWidth = k % 3 ? 1.5 : 3; c.beginPath(); c.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); c.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); c.stroke(); }
+    for (const off of [0, PI / 6]) { c.lineWidth = 3; c.beginPath(); for (let k = 0; k <= 6; k += 2) { const a = off + k / 6 * PI * 2 - PI / 2; c[k ? 'lineTo' : 'moveTo'](Math.cos(a) * 150, Math.sin(a) * 150); } c.closePath(); c.stroke(); }
+    c.font = '700 26px serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const G = '封王決鬥同仁出勤休假辭退魔陷連鎖發動效果';
+    for (let k = 0; k < 18; k++) { const a = k / 18 * PI * 2; c.save(); c.rotate(a); c.translate(0, -190); c.fillText(G[k % G.length], 0, 0); c.restore(); }
+    for (let k = 0; k < 6; k++) { const a = k / 6 * PI * 2; c.beginPath(); c.arc(Math.cos(a) * 110, Math.sin(a) * 110, 12, 0, PI * 2); c.stroke(); }
+  });
   const S = 1024 / BW;
   zoneTex = canvasTex(1024, 1536, c => {
     const rr = (x, z, col, fill, label, flip, wide) => {
@@ -103,7 +114,7 @@ const E = { lin: k => k, io: k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k +
 let tweens = [], tickers = [], clock = 0;
 const tween = (dur, fn, ease = E.io) => new Promise(r => { if (skipping() || dur <= 0) { fn(1); r(); return; } tweens.push({ t0: clock, dur: dur * 1000, fn, ease, r }); });
 const wait = s => tween(s, () => { });
-const every = (dur, fn) => new Promise(r => { if (skipping()) { r(); return; } let t = 0; tickers.push(dt => { t += dt; const k = Math.min(1, t / dur); fn(dt, k); if (k >= 1) { r(); return false; } return true; }); });
+const every = (dur, fn) => { let res; const p = new Promise(r => { res = r; }); if (skipping()) { res(); return p; } let t = 0; tickers.push(dt => { if (p.cancel) { res(); return false; } t += dt; const k = Math.min(1, t / dur); fn(dt, k); if (k >= 1) { res(); return false; } return true; }); return p; };
 function moveTo(o, { pos, quat, scale }, dur, ease = E.io, arc = 0) {
   const p0 = o.position.clone(), q0 = o.quaternion.clone(), s0 = o.scale.x;
   return tween(dur, k => { if (pos) { o.position.lerpVectors(p0, pos, k); if (arc) o.position.y += Math.sin(PI * k) * arc; } if (quat) o.quaternion.slerpQuaternions(q0, quat, k); if (scale != null) o.scale.setScalar(s0 + (scale - s0) * k); }, ease);
@@ -186,6 +197,23 @@ function shake(a, d = .35) { if (RMQ.matches || skipping()) return; shakeA = a; 
 function bloomPulse(peak = 1, d = .6) { if (quality !== 'high' || skipping()) return; const b0 = .32; tween(d, k => bloom.strength = b0 + (peak - b0) * Math.sin(PI * k), E.lin).then(() => bloom.strength = b0); }
 function impact(p, col = COL.gold, pw = 1) { shake(.05 * pw, .3); ring(p, col, 3 * pw); ring(p, COL.white, 1.8 * pw, .4); burst(p, { n: 60 * pw, col, spd: 3 * pw, up: .8, size: .1 }); glowUnder(p, col, 2 * pw, .6); }
 
+async function rune(p, col, size = 2.4, dur = 1.2, vertical = null) {
+  if (skipping()) return;
+  const m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fxMat(runeTex, col, 0)));
+  if (vertical) { m.position.copy(p); m.quaternion.copy(vertical); } else { m.rotation.x = -PI / 2; m.position.copy(p).setY(.025); }
+  const spin = R(.8, 1.4) * (Math.random() < .5 ? -1 : 1);
+  await tween(dur, k => { m.scale.setScalar(size * (.55 + .45 * E.out(Math.min(1, k * 2.5)))); m.material.opacity = .9 * (k < .15 ? k / .15 : k > .75 ? (1 - k) / .25 : 1); m.rotateZ(spin * .04); }, E.lin);
+  kill(m);
+}
+/* 一直存在、直到收回的法陣（發動中、連鎖中） */
+function runeHold(p, col, size = 2.2, vertical = null) {
+  const m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fxMat(runeTex, col, 0)));
+  if (vertical) { m.position.copy(p); m.quaternion.copy(vertical); } else { m.rotation.x = -PI / 2; m.position.copy(p).setY(.025); }
+  const st = { m, alive: true, k: 0 };
+  const spin = Math.random() < .5 ? -1 : 1;
+  tickers.push(dt => { if (!st.alive && st.k <= 0) { kill(m); return false; } st.k = Math.max(0, Math.min(1, st.k + (st.alive ? dt * 4 : -dt * 3))); m.material.opacity = .85 * st.k; m.scale.setScalar(size * (.6 + .4 * st.k)); m.rotateZ(spin * dt * 1.2); return true; });
+  return () => { st.alive = false; };
+}
 const debris = [];
 function shatter(mesh, col = COL.fire) {
   if (!mesh) return;
@@ -406,6 +434,12 @@ async function landAnim(m, o, opt = {}) {
   if (o.fu) impact(t.pos, col, 1); else { ring(t.pos, COL.white, 1.6, .4); shake(.025, .2); }
   m.userData.anim = false;
 }
+async function bigLand(m, o) {
+  const t = slotTransform(o), P = t.pos, T = SPDT();
+  pillar(P, COL.gold, 4.5, 1.1 * T, .5, .3); rune(P, COL.gold, 2.6, 1.4 * T);
+  await landAnim(m, o, { col: COL.gold });
+  ring(P, COL.fire, 4, .7); bloomPulse(.8, .6);
+}
 async function aceAnim(m, o) {
   const t = slotTransform(o), P = t.pos, T = SPDT();
   toScene(m); m.userData.anim = true;
@@ -433,7 +467,7 @@ async function aceAnim(m, o) {
   if (d) aceBanner(d.name, (d.atk != null ? 'ATK ' + d.atk + '　' : '') + '出勤');
   await every(1.1 * T, (dt, k) => { m.position.y = hover.y + Math.sin(k * PI * 2) * .04; });
   camTo(keepT, keepP, .75 * T);
-  await moveTo(m, { pos: P.clone().add(V3(0, .6, 0)), quat: qZone(o.s, true, false).clone().multiply(Q(.35, 0, 0)), scale: 1 }, .45 * T, E.io);
+  await moveTo(m, { pos: P.clone().add(V3(0, .6, 0)), quat: qZone(o.s, true, false).clone().multiply(Q(o.s === 0 ? .35 : -.35, 0, 0)), scale: 1 }, .45 * T, E.io);
   await moveTo(m, { pos: P, quat: t.quat }, .13 * T, E.in);
   impact(P, COL.gold, 1.5); ring(P, COL.fire, 5, .8); flashDOM(.25);
   holoMat.uniforms.o.value = .4;
@@ -615,16 +649,116 @@ async function place(u, next, opt = {}) {
   if (t.i && m.userData.i !== t.i) setFace(m, t.i, t.s);
   layoutHand(); layoutOppHand();
   const d = DB(t.i);
-  if (opt.big && t.zt === 'mz' && t.fu) await aceAnim(m, o);
+  const lv = d && d.lvl || 0;
+  if (opt.big && t.zt === 'mz' && t.fu && lv >= 7) await aceAnim(m, o);
+  else if (opt.big && t.zt === 'mz' && t.fu) await bigLand(m, o);
   else await landAnim(m, o, { col: opt.act ? COL.teal : undefined });
   statLabel(o);
   if (opt.act && t.zt === 'sz') await actLift(o);
 }
+/* ---------- 發動（取代原本的中央大卡與魔法陣） ---------- */
+let act = null;          // 進行中的發動
+const chainMarks = new Map();
+function colOf(i) { const d = DB(i); return d && d.kind === 't' ? COL.pink : d && d.kind === 's' ? COL.teal : COL.fire; }
+async function actStart(e, next) {
+  if (!B.ready || skipping()) return;
+  await actEnd();
+  const u = e.u, T = SPDT(), col = colOf(e.i), mineP = G().V ? e.p === G().V.me : true, s = mineP ? 0 : 1;
+  const f = u ? findIn(next, u) : null;
+  let o = u ? cards.get(u) : null;
+  if (f) {
+    // 卡片會留在場上：先落到格子（手牌發動魔法、蓋放的翻開），再在格子上浮起
+    const t = { s: f.s, zt: f.zt, idx: f.idx, c: f.c, i: f.c.i, fu: !!f.c.fu, def: f.c.pos === 'def' };
+    if (!o || o.zt !== t.zt || o.idx !== t.idx || o.s !== t.s) { await place(u, next); o = cards.get(u); }
+    else if (o.fu !== t.fu || o.def !== t.def) { Object.assign(o, t); await flipAnim(o.m, o); }
+    if (!o) return;
+    const m = o.m, P = slotTransform(o).pos, lift = o.zt === 'mz' ? .55 : 1.05;
+    m.userData.anim = true;
+    const qUp = o.zt === 'mz' && o.def ? qZone(o.s, true, true).clone() : qZone(o.s, true, false).clone().multiply(Q((o.zt === 'mz' ? .35 : .8) * (o.s === 0 ? 1 : -1), 0, 0));
+    const stop = runeHold(P, col, 2.3);
+    pillar(P, col, o.zt === 'mz' ? 3 : 4.5, 1.1 * T, .45);
+    ring(P, col, 3, .7);
+    await moveTo(m, { pos: P.clone().add(V3(0, lift, o.s === 0 ? .2 : -.2)), quat: qUp }, .35 * T, E.out);
+    const f0 = m.userData.front; f0.emissive.setRGB(...col);
+    const glow = every(99, (dt, k) => { f0.emissiveIntensity = .22 + .12 * Math.sin(T0 * 7); for (let i = 0; i < Math.round(2 * pScale); i++) emit(m.position.clone().add(V3(R(-.35, .35), R(-.4, .4), R(-.05, .05))), V3(R(-.2, .2), R(.9, 2), R(-.2, .2)), col, R(.05, .1), R(.5, .8), 0, .8); });
+    act = { kind: 'field', o, P, stop, col, u, i: e.i, s: o.s, glowStop: () => { glow.cancel = true; } };
+    act.ticker = tickers[tickers.length - 1];
+    return;
+  }
+  // 卡片不會留在場上：手牌效果、休假區效果、發動後直接離場的卡 → 浮到決鬥盤中央展示
+  let m = null, from = 'none';
+  if (o && o.zt === 'hand') { m = o.m; toScene(m); from = 'hand'; }
+  else if (o) { m = o.m; toScene(m); from = 'field'; }
+  else if (s === 1 && ohand[1].length && !(cur && cur[1].gy.includes(e.i))) { m = ohand[1].pop(); cur[1].anon = Math.max(0, cur[1].anon - 1); layoutOppHand(); toScene(m); setFace(m, e.i, 1); from = 'ohand'; }
+  else { m = makeCardMesh(e.i, s); m.position.copy(SIDE.gy[s]).setY(.3); m.quaternion.copy(qZone(s, true, false)); scene.add(m); from = 'gy'; }
+  setFace(m, e.i, s);
+  m.userData.anim = true;
+  const C = V3(0, 1.7, s === 0 ? .5 : -.5);
+  const face = new THREE.Quaternion(); camera.getWorldQuaternion(face);
+  const behind = C.clone().add(V3(0, 0, -.25).applyQuaternion(face));
+  const stopB = runeHold(V3(0, 0, C.z), col, 3.2);
+  const stopV = runeHold(behind, col, 2.6, face);
+  pillar(V3(0, 0, C.z), col, 5, 1.2 * T, .6);
+  await moveTo(m, { pos: C, quat: face, scale: 1.55 }, .45 * T, E.out, .4);
+  ring(C.clone().setY(.03), col, 3.5, .7); burst(C, { n: 50, col, spd: 2.5, up: .6, size: .09, grav: .6 }); flashDOM(.18);
+  const f0 = m.userData.front; f0.emissive.setRGB(...col);
+  const glow = every(99, () => { f0.emissiveIntensity = .12 + .08 * Math.sin(T0 * 6); m.position.y = C.y + Math.sin(T0 * 2.2) * .04; });
+  act = { kind: 'show', m, s, from, col, u, i: e.i, stop: () => { stopB(); stopV(); }, glowStop: () => { glow.cancel = true; } };
+  act.ticker = tickers[tickers.length - 1];
+}
+async function actEnd() {
+  const a = act; act = null; if (!a) return;
+  if (a.ticker) tickers = tickers.filter(f => f !== a.ticker);
+  const T = SPDT();
+  a.stop();
+  if (a.kind === 'field') {
+    const o = a.o, m = o.m; m.userData.front.emissiveIntensity = 0;
+    if (cards.get(o.u) === o) { const tr = slotTransform(o); await moveTo(m, { pos: tr.pos, quat: tr.quat }, .16 * T, E.in); ring(tr.pos, a.col, 2, .4); }
+    m.userData.anim = false; return;
+  }
+  const m = a.m; m.userData.front.emissiveIntensity = 0;
+  if (a.from === 'hand' || a.from === 'field') { const o = cards.get(a.u); if (o && o.m === m) { cards.delete(a.u); dropLabel(a.u); } }
+  // 展示完：飛去休假區（之後同步畫面時牌堆會更新）
+  const P = SIDE.gy[a.s].clone().setY(.2);
+  burst(m.position, { n: 30, col: a.col, spd: 1.8, size: .08, grav: .5, life: .6 });
+  await moveTo(m, { pos: P, quat: qZone(a.s, true, false), scale: 1 }, .4 * T, E.io, .6);
+  glowUnder(SIDE.gy[a.s], a.col, 1.1, .4 * T);
+  disposeMesh(m);
+  if (cur && !cur[a.s].gy.includes(a.i)) { cur[a.s].gy.push(a.i); setPile(a.s, 'gy', cur[a.s].gy.length, a.i); }
+}
+/* 連鎖：卡片上方浮出編號與光環，處理時碎開 */
+function numTex(n) { return canvasTex(128, 128, (c, w) => { c.font = '900 84px Georgia,serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = '#fff'; c.shadowBlur = 16; c.fillStyle = '#fff'; c.fillText(String(n), w / 2, w / 2 + 4); }); }
+function findMeshByImg(i, s) {
+  if (act && act.i === i) return act.kind === 'field' ? act.o.m : act.m;
+  for (const o of cards.values()) if (o.i === i && o.s === s && o.zt !== 'hand') return o.m;
+  return null;
+}
+function chainLink(n, i, p) {
+  if (!B.ready) return;
+  const v = G().V, s = v ? (p === v.me ? 0 : 1) : 0, col = colOf(i);
+  const m = findMeshByImg(i, s); const P = m ? m.getWorldPosition(V3()) : V3(0, 1.2, s === 0 ? .5 : -.5);
+  const at = P.clone().add(V3(0, .75, 0));
+  const g = new THREE.Group(); g.position.copy(at); scene.add(g);
+  const disc = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fxMat(runeTex, col, .9)); disc.scale.setScalar(.75); g.add(disc);
+  const num = new THREE.Mesh(new THREE.PlaneGeometry(.42, .42), new THREE.MeshBasicMaterial({ map: numTex(n), transparent: true, depthWrite: false, depthTest: false })); num.renderOrder = 9; g.add(num);
+  const mark = { g, disc, num, col, anchor: m, k: 0 };
+  chainMarks.set(n, mark);
+  tickers.push(dt => { if (!chainMarks.has(n) && mark.dead) return false; mark.k = Math.min(1, mark.k + dt * 4); g.scale.setScalar(E.out(mark.k)); camera.getWorldQuaternion(g.quaternion); disc.rotateZ(dt * 1.6); if (mark.anchor && mark.anchor.parent) { mark.anchor.getWorldPosition(g.position); g.position.y += .75; } return !mark.dead; });
+  ring(P.clone().setY(.03), col, 2.6, .6); burst(at, { n: 30, col, spd: 1.6, size: .08, grav: 0, life: .6 });
+  if (!skipping()) { tween(.25, k => { g.scale.setScalar(1 + .4 * Math.sin(PI * k)); }, E.lin); }
+}
+async function chainRes(n) {
+  const mk = chainMarks.get(n); if (!mk) return; chainMarks.delete(n);
+  const p = mk.g.position.clone();
+  if (!skipping()) { burst(p, { n: 40, col: mk.col, spd: 2.2, size: .09, grav: 0, life: .5 }); ring(p.clone().setY(.03), mk.col, 2.2, .45); await tween(.22 * SPDT(), k => { mk.g.scale.setScalar(1 + k * .8); mk.disc.material.opacity = .9 * (1 - k); mk.num.material.opacity = 1 - k; }, E.out); }
+  mk.dead = true; scene.remove(mk.g); mk.disc.geometry.dispose(); mk.disc.material.dispose(); mk.num.geometry.dispose(); mk.num.material.map.dispose(); mk.num.material.dispose();
+}
+function chainEnd() { for (const n of [...chainMarks.keys()]) { const mk = chainMarks.get(n); chainMarks.delete(n); mk.dead = true; scene.remove(mk.g); } }
 async function actLift(o) {
   const m = o.m, t = slotTransform(o), T = SPDT(), P = t.pos;
   m.userData.anim = true;
   const d = DB(o.i), trap = d && d.kind === 't', col = trap ? COL.pink : COL.teal;
-  await moveTo(m, { pos: P.clone().add(V3(0, .9, o.s === 0 ? .25 : -.25)), quat: qZone(o.s, true, false).clone().multiply(Q(.75, 0, 0)) }, .35 * T, E.out);
+  await moveTo(m, { pos: P.clone().add(V3(0, .9, o.s === 0 ? .25 : -.25)), quat: qZone(o.s, true, false).clone().multiply(Q(o.s === 0 ? .75 : -.75, 0, 0)) }, .35 * T, E.out);
   pillar(P, col, 4, 1 * T, .45); ring(P, col, 3, .7);
   every(.6 * T, () => { for (let i = 0; i < Math.round(4 * pScale); i++) emit(m.position.clone().add(V3(R(-.35, .35), R(-.45, .45), R(-.05, .05))), V3(R(-.2, .2), R(1, 2.2), R(-.2, .2)), col, R(.06, .11), R(.5, .8), 0, .8); });
   const f = m.userData.front; f.emissive.setRGB(...col);
@@ -692,6 +826,7 @@ function reset() {
   for (const o of cards.values()) disposeMesh(o.m);
   cards.clear(); for (const u of [...labels.keys()]) dropLabel(u);
   for (const s of [0, 1]) { for (const m of ohand[s]) disposeMesh(m); ohand[s] = []; }
+  if (act) { try { act.stop(); } catch (e) { } act = null; } chainEnd();
   cur = null; lastView = null; firstSync = true; selU = 0;
   for (const s of [0, 1]) for (const k of ['deck', 'gy', 'rm']) if (piles[s][k]) piles[s][k].visible = false;
 }
@@ -943,7 +1078,7 @@ function init() {
 }
 
 Object.assign(B, {
-  sync, place, boom, declare, clash, deckDrop, intro, reset, setQuality, patch: patchDOM, highlight,
+  sync, place, boom, declare, clash, deckDrop, intro, reset, setQuality, patch: patchDOM, highlight, actStart, actEnd, chainLink, chainRes, chainEnd,
   get busy() { return tweens.length > 0; },
   _dbg() { return { hand: handRoot.children.map(m => ({ p: m.position.toArray().map(x => +x.toFixed(2)), s: +m.scale.x.toFixed(3), h: m.userData.home ? m.userData.home.pos.toArray().map(x => +x.toFixed(2)) : null, hs: m.userData.home ? +m.userData.home.s.toFixed(3) : null, a: !!m.userData.anim, v: m.visible })), band: handBand(), hv: handRoot.visible }; }
 });
