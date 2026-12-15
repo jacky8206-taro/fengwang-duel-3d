@@ -1,0 +1,950 @@
+/* 封王決鬥 3D — 用 Three.js 畫決鬥盤、卡片與特效。
+   規則、AI、連線都還是原本的 engine.js／app.js；這裡只負責「把畫面狀態畫成 3D」：
+   - B3D.sync(view)：依畫面狀態擺放卡片，有變化就自動補動畫（抽牌、出勤、送去休假區…）
+   - B3D.place / boom / declare / clash / deckDrop：app.js 播放事件時呼叫的專屬演出
+   - 點到 3D 卡片時，轉成點擊原本隱藏的 DOM 元素，沿用原本的行動選單與選擇流程
+   - 原本 DOM 元素的 getBoundingClientRect 改成回傳 3D 投影位置，舊的 DOM 特效會出現在正確位置
+   牌區配置參考 Master Duel：同仁列左邊場地區、右邊休假區；魔陷列左邊額外牌組、右邊牌組；
+   辭退區在休假區上方（卡片橫放）；中央兩格額外同仁區。 */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const B = window.B3D = { on: true, ready: false };
+const $ = s => document.querySelector(s);
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+const R = (a, b) => a + Math.random() * (b - a);
+const PI = Math.PI;
+const RMQ = matchMedia('(prefers-reduced-motion: reduce)');
+const G = () => window.__FW || {};
+/* app.js 是一般 script，它的全域 let/const 只能用這種方式讀 */
+const glob = name => { try { return new Function('return typeof ' + name + ' === "undefined" ? undefined : ' + name); } catch (e) { return () => undefined; } };
+const gTT = glob('TT'), gSKIP = glob('SKIP'), gFAST = glob('FAST'), gIMG = glob('IMG'), gBACK = glob('BACK');
+const SPDT = () => { const f = gTT(); return f ? f() : 1; };
+const skipping = () => !!gSKIP() || !!gFAST();
+const DB = i => (window.FW && FW.D && i) ? FW.D[i] : null;
+
+/* ---------- 尺寸與牌區 ---------- */
+const CW = .62, CH = .9, CT = .014, BW = 7.6, BD = 11.4, Y0 = CT / 2 + .003;
+const COLX = [-1.9, -.95, 0, .95, 1.9];
+const ROWZ = { mz: 1.15, sz: 2.3 };
+const SIDE = {
+  deck: [V3(2.85, 0, 2.3), V3(-2.85, 0, -2.3)],
+  gy: [V3(2.85, 0, 1.15), V3(-2.85, 0, -1.15)],
+  rm: [V3(2.85, 0, .2), V3(-2.85, 0, -.2)],
+  ex: [V3(-2.85, 0, 2.3), V3(2.85, 0, -2.3)],
+  fz: [V3(-2.85, 0, 1.15), V3(2.85, 0, -1.15)]
+};
+const EMZ = [V3(-.95, 0, 0), V3(.95, 0, 0)];
+const zonePos = (s, zt, i) => s === 0 ? V3(COLX[i], Y0, ROWZ[zt]) : V3(COLX[4 - i], Y0, -ROWZ[zt]);
+const qFlat = Q(-PI / 2, 0, 0), qDown = Q(PI / 2, 0, 0), qYaw = Q(0, PI, 0), qDef = Q(0, PI / 2, 0);
+function qZone(s, fu, def, wide) {
+  let q = (fu ? qFlat : qDown).clone();
+  if (s === 1) q = qYaw.clone().multiply(q);
+  if (def || wide) q = qDef.clone().multiply(q);
+  return q;
+}
+
+/* ---------- 渲染器 ---------- */
+let renderer, scene, camera, controls, composer, bloom, hud, handRoot, hemi, sun, warm, canvas, points;
+let quality = 'high', pScale = 1;
+const texCache = {};
+let loader;
+function texURL(url) {
+  if (texCache[url]) return texCache[url];
+  const t = loader.load(url); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return texCache[url] = t;
+}
+const cardURL = i => { const f = gIMG(); return f ? f(i) : 'c' + String(i).padStart(2, '0') + '.webp'; };
+const cssURL = css => { const m = /url\(["']?([^"')]+)["']?\)/.exec(css || ''); return m ? m[1] : 'c00.webp'; };
+const backURL = s => { const f = gBACK(); return f ? cssURL(f(s)) : 'c00.webp'; };
+
+function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+let softTex, pillarTex, ringTex, zoneTex;
+
+function makeTextures() {
+  softTex = canvasTex(64, 64, (c, w) => { const r = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.18, 'rgba(255,255,255,.7)'); r.addColorStop(.45, 'rgba(255,255,255,.18)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, w, w); });
+  pillarTex = canvasTex(8, 128, (c, w, h) => { const r = c.createLinearGradient(0, h, 0, 0); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.3, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, w, h); });
+  ringTex = canvasTex(256, 256, (c, w) => { const r = c.createRadialGradient(w / 2, w / 2, w * .3, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(.7, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, w, w); });
+  const S = 1024 / BW;
+  zoneTex = canvasTex(1024, 1536, c => {
+    const rr = (x, z, col, fill, label, flip, wide) => {
+      let w = CW * 1.14 * S, h = CH * 1.1 * S; if (wide) [w, h] = [CH * 1.1 * S, CW * 1.14 * S];
+      const cx = (x + BW / 2) * S, cy = (z + BD / 2) * S;
+      c.save(); c.shadowColor = col; c.shadowBlur = 18; c.strokeStyle = col; c.lineWidth = 3; c.fillStyle = fill;
+      c.beginPath(); c.roundRect(cx - w / 2, cy - h / 2, w, h, 10); c.fill(); c.stroke(); c.restore();
+      c.save(); c.strokeStyle = 'rgba(255,240,200,.35)'; c.lineWidth = 1; c.beginPath(); c.roundRect(cx - w / 2 + 6, cy - h / 2 + 6, w - 12, h - 12, 6); c.stroke(); c.restore();
+      if (label) {
+        c.save(); c.translate(cx, cy); if (flip) c.rotate(PI); c.fillStyle = 'rgba(255,236,200,.8)';
+        c.font = '700 21px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        const ls = label.split('\n'); ls.forEach((t, k) => c.fillText(t, 0, (k - (ls.length - 1) / 2) * 26)); c.restore();
+      }
+    };
+    const MON = ['rgba(255,190,90,.95)', 'rgba(40,8,6,.35)'], ST = ['rgba(110,240,200,.85)', 'rgba(4,30,26,.35)'], PILE = ['rgba(255,220,160,.7)', 'rgba(20,6,10,.45)'], EX = ['rgba(200,140,255,.9)', 'rgba(26,8,40,.4)'], RMC = ['rgba(150,170,255,.8)', 'rgba(10,12,40,.45)'];
+    for (const x of COLX) for (const z of [ROWZ.mz, -ROWZ.mz]) rr(x, z, ...MON);
+    for (const x of COLX) for (const z of [ROWZ.sz, -ROWZ.sz]) rr(x, z, ...ST);
+    for (const p of EMZ) rr(p.x, p.z, ...EX, '額外\n同仁區');
+    for (const s of [0, 1]) {
+      const f = s === 1, P = k => SIDE[k][s];
+      rr(P('deck').x, P('deck').z, ...PILE, '牌組', f); rr(P('gy').x, P('gy').z, ...PILE, '休假區', f);
+      rr(P('ex').x, P('ex').z, ...EX, '額外\n牌組', f); rr(P('fz').x, P('fz').z, ...PILE, '場地', f);
+      rr(P('rm').x, P('rm').z, ...RMC, '辭退區', f, true);
+    }
+  });
+}
+
+/* ---------- 補間動畫 ---------- */
+const E = { lin: k => k, io: k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2, out: k => 1 - Math.pow(1 - k, 3), in: k => k * k * k };
+let tweens = [], tickers = [], clock = 0;
+const tween = (dur, fn, ease = E.io) => new Promise(r => { if (skipping() || dur <= 0) { fn(1); r(); return; } tweens.push({ t0: clock, dur: dur * 1000, fn, ease, r }); });
+const wait = s => tween(s, () => { });
+const every = (dur, fn) => new Promise(r => { if (skipping()) { r(); return; } let t = 0; tickers.push(dt => { t += dt; const k = Math.min(1, t / dur); fn(dt, k); if (k >= 1) { r(); return false; } return true; }); });
+function moveTo(o, { pos, quat, scale }, dur, ease = E.io, arc = 0) {
+  const p0 = o.position.clone(), q0 = o.quaternion.clone(), s0 = o.scale.x;
+  return tween(dur, k => { if (pos) { o.position.lerpVectors(p0, pos, k); if (arc) o.position.y += Math.sin(PI * k) * arc; } if (quat) o.quaternion.slerpQuaternions(q0, quat, k); if (scale != null) o.scale.setScalar(s0 + (scale - s0) * k); }, ease);
+}
+function runTweens(dt) {
+  clock += dt * 1000;
+  const sk = skipping();
+  for (const tw of tweens.slice()) { const k = sk ? 1 : Math.min(1, (clock - tw.t0) / tw.dur); tw.fn(tw.ease(k)); if (k >= 1) { tweens.splice(tweens.indexOf(tw), 1); tw.r(); } }
+  tickers = tickers.filter(f => sk ? (f(1), false) : f(dt));
+}
+/* 分頁切到背景時 requestAnimationFrame 會停，演出直接跑完，免得 app.js 等不到 */
+setInterval(() => { if (document.hidden && (tweens.length || tickers.length)) { for (const tw of tweens) { tw.fn(1); tw.r(); } tweens = []; tickers = []; } }, 300);
+
+/* ---------- 粒子 ---------- */
+const PN = 2400;
+const pPos = new Float32Array(PN * 3), pCol = new Float32Array(PN * 4), pSize = new Float32Array(PN), pVel = new Float32Array(PN * 3), pLife = new Float32Array(PN), pMax = new Float32Array(PN), pBase = new Float32Array(PN), pGrav = new Float32Array(PN), pDrag = new Float32Array(PN);
+let pGeo, pMat, pNext = 0;
+const COL = { gold: [1, .78, .32], fire: [1, .42, .12], teal: [.3, 1, .78], blue: [.5, .78, 1], red: [1, .25, .18], white: [1, .96, .88], purple: [.8, .45, 1], cyan: [.4, .9, 1], pink: [1, .45, .75] };
+function initParticles() {
+  pGeo = new THREE.BufferGeometry();
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3).setUsage(THREE.DynamicDrawUsage));
+  pGeo.setAttribute('col', new THREE.BufferAttribute(pCol, 4).setUsage(THREE.DynamicDrawUsage));
+  pGeo.setAttribute('size', new THREE.BufferAttribute(pSize, 1).setUsage(THREE.DynamicDrawUsage));
+  pMat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: softTex }, pr: { value: 1000 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'attribute vec4 col;attribute float size;uniform float pr;varying vec4 vC;void main(){vC=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=min(size*1.5*pr/-mv.z,60.*pr/600.);gl_Position=projectionMatrix*mv;}',
+    fragmentShader: 'uniform sampler2D map;varying vec4 vC;void main(){float a=texture2D(map,gl_PointCoord).a;gl_FragColor=vec4(vC.rgb*2.2*a*vC.a,1.);}'
+  });
+  points = new THREE.Points(pGeo, pMat); points.frustumCulled = false; points.renderOrder = 5; scene.add(points);
+}
+function emit(p, v, col, size, life, grav = 0, drag = 1.2) {
+  const i = pNext; pNext = (pNext + 1) % PN;
+  pPos.set([p.x, p.y, p.z], i * 3); pVel.set([v.x, v.y, v.z], i * 3); pCol.set([col[0], col[1], col[2], 1], i * 4);
+  pBase[i] = size; pSize[i] = size; pLife[i] = life; pMax[i] = life; pGrav[i] = grav; pDrag[i] = drag;
+}
+function burst(p, { n = 60, col = COL.gold, spd = 3, up = 1, life = .9, size = .1, grav = 2, spread = 1 } = {}) {
+  if (skipping()) return;
+  n = Math.round(n * pScale);
+  for (let k = 0; k < n; k++) {
+    const a = R(0, PI * 2), e = R(.05, 1), s = spd * R(.35, 1);
+    emit(p.clone().add(V3(R(-.1, .1) * spread, R(0, .05), R(-.1, .1) * spread)), V3(Math.cos(a) * s * spread, e * s * up, Math.sin(a) * s * spread), Math.random() < .12 ? COL.white : col, size * R(.5, 1.2), life * R(.6, 1.2), grav);
+  }
+}
+function updateParticles(dt) {
+  for (let i = 0; i < PN; i++) {
+    if (pLife[i] <= 0) continue; pLife[i] -= dt;
+    if (pLife[i] <= 0) { pSize[i] = 0; continue; }
+    const f = Math.exp(-pDrag[i] * dt), j = i * 3;
+    pVel[j] *= f; pVel[j + 1] = pVel[j + 1] * f - pGrav[i] * dt; pVel[j + 2] *= f;
+    pPos[j] += pVel[j] * dt; pPos[j + 1] += pVel[j + 1] * dt; pPos[j + 2] += pVel[j + 2] * dt;
+    const k = pLife[i] / pMax[i]; pSize[i] = pBase[i] * (.35 + .65 * k); pCol[i * 4 + 3] = Math.min(1, k * 1.8);
+  }
+  pGeo.attributes.position.needsUpdate = pGeo.attributes.col.needsUpdate = pGeo.attributes.size.needsUpdate = true;
+}
+
+/* ---------- 特效元件 ---------- */
+const add = o => { scene.add(o); return o; };
+function fxMat(map, col, op = 1) { return new THREE.MeshBasicMaterial({ map, color: new THREE.Color(...col).multiplyScalar(1.6), transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }); }
+function kill(o) { scene.remove(o); o.geometry.dispose(); o.material.dispose(); }
+async function ring(p, col = COL.gold, size = 3, dur = .55) {
+  if (skipping()) return;
+  const m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fxMat(ringTex, col)));
+  m.rotation.x = -PI / 2; m.position.copy(p).setY(.03);
+  await tween(dur, k => { m.scale.setScalar(.3 + size * k); m.material.opacity = 1 - k; }, E.out); kill(m);
+}
+async function pillar(p, col = COL.gold, h = 6, dur = 1.2, r = .55, peak = .3) {
+  if (skipping()) return;
+  const m = add(new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.1, 1, 40, 1, true), fxMat(pillarTex, col, 0)));
+  m.position.copy(p).setY(0);
+  await tween(dur, k => { const u = k < .25 ? k / .25 : 1; m.scale.set(1 + k * .4, h * E.out(u), 1 + k * .4); m.position.y = m.scale.y / 2; m.material.opacity = peak * (k < .2 ? k * 5 : (1 - k) / .8); }, E.lin); kill(m);
+}
+async function glowUnder(p, col, size = 1.6, dur = .8) {
+  if (skipping()) return;
+  const m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fxMat(softTex, col, 0)));
+  m.rotation.x = -PI / 2; m.position.copy(p).setY(.02);
+  await tween(dur, k => { m.scale.setScalar(size * (.6 + .6 * k)); m.material.opacity = Math.sin(PI * k); }, E.lin); kill(m);
+}
+let shakeT = 0, shakeD = 1, shakeA = 0;
+function shake(a, d = .35) { if (RMQ.matches || skipping()) return; shakeA = a; shakeD = d; shakeT = d; }
+function bloomPulse(peak = 1, d = .6) { if (quality !== 'high' || skipping()) return; const b0 = .32; tween(d, k => bloom.strength = b0 + (peak - b0) * Math.sin(PI * k), E.lin).then(() => bloom.strength = b0); }
+function impact(p, col = COL.gold, pw = 1) { shake(.05 * pw, .3); ring(p, col, 3 * pw); ring(p, COL.white, 1.8 * pw, .4); burst(p, { n: 60 * pw, col, spd: 3 * pw, up: .8, size: .1 }); glowUnder(p, col, 2 * pw, .6); }
+
+const debris = [];
+function shatter(mesh, col = COL.fire) {
+  if (!mesh) return;
+  mesh.updateMatrixWorld();
+  const wq = new THREE.Quaternion(); mesh.getWorldQuaternion(wq);
+  const center = new THREE.Vector3(); mesh.getWorldPosition(center);
+  if (skipping()) { mesh.visible = false; return; }
+  const up = V3(0, 0, 1).applyQuaternion(wq).y >= 0;
+  const mat = new THREE.MeshBasicMaterial({ map: up ? mesh.material[4].map : mesh.material[5].map, transparent: true, side: THREE.DoubleSide });
+  const nx = 5, ny = 7, w = CW / nx, h = CH / ny, list = [];
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    const gm = new THREE.PlaneGeometry(w, h), uv = gm.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (i + uv.getX(k)) / nx, (j + uv.getY(k)) / ny);
+    if (!up) gm.rotateY(PI);
+    const lp = V3(-CW / 2 + w * (i + .5), -CH / 2 + h * (j + .5), up ? CT / 2 : -CT / 2);
+    const p = add(new THREE.Mesh(gm, mat)); p.position.copy(lp.applyMatrix4(mesh.matrixWorld)); p.quaternion.copy(wq); p.scale.copy(mesh.scale);
+    const dir = p.position.clone().sub(center).setY(0).normalize();
+    list.push({ m: p, v: dir.multiplyScalar(R(1.2, 3)).add(V3(0, R(2, 4.2), 0)), r: V3(R(-9, 9), R(-9, 9), R(-9, 9)) });
+  }
+  debris.push({ list, mat, life: 1.1, max: 1.1 });
+  mesh.visible = false;
+  burst(center, { n: 70, col, spd: 3.5, size: .12 }); burst(center, { n: 24, col: COL.white, spd: 1.5, size: .16, life: .5 });
+  ring(center, col, 2.6);
+}
+function updateDebris(dt) {
+  for (let i = debris.length - 1; i >= 0; i--) {
+    const d = debris[i]; d.life -= dt;
+    for (const p of d.list) { p.v.y -= 7 * dt; p.m.position.addScaledVector(p.v, dt); p.m.rotation.x += p.r.x * dt; p.m.rotation.y += p.r.y * dt; p.m.rotation.z += p.r.z * dt; }
+    d.mat.opacity = Math.max(0, d.life / d.max);
+    if (d.life <= 0) { for (const p of d.list) { scene.remove(p.m); p.m.geometry.dispose(); } d.mat.dispose(); debris.splice(i, 1); }
+  }
+}
+
+/* ---------- 卡片網格 ---------- */
+let geoCard, edgeMat, holoMat, geoHolo, glowGeo, glowMat;
+function makeCardMesh(i, s, faceUp) {
+  const front = new THREE.MeshStandardMaterial({ map: texURL(i ? cardURL(i) : backURL(s)), roughness: .5, metalness: .04, envMapIntensity: .5, emissive: 0x000000 });
+  const back = new THREE.MeshStandardMaterial({ map: texURL(backURL(s)), roughness: .45, metalness: .1, emissive: 0x000000 });
+  const m = new THREE.Mesh(geoCard, [edgeMat, edgeMat, edgeMat, edgeMat, front, back]);
+  m.castShadow = true;
+  const gl = new THREE.Mesh(glowGeo, glowMat.clone()); gl.position.z = -CT * .6; gl.visible = false; gl.renderOrder = -1; m.add(gl);
+  m.userData = { front, back, glow: gl, i };
+  return m;
+}
+function setFace(m, i, s) {
+  if (m.userData.i === i) return;
+  m.userData.i = i; m.userData.front.map = texURL(i ? cardURL(i) : backURL(s)); m.userData.front.needsUpdate = true;
+  const h = m.getObjectByName('holo'); if (h) m.remove(h);
+  const d = DB(i);
+  if (d && d.kind === 'm' && d.lvl >= 7) { const hm = new THREE.Mesh(geoHolo, holoMat); hm.name = 'holo'; hm.position.z = CT / 2 + .001; hm.renderOrder = 2; m.add(hm); }
+}
+function disposeMesh(m) { if (!m) return; m.parent && m.parent.remove(m); m.userData.front.dispose(); m.userData.back.dispose(); m.userData.glow.material.dispose(); }
+
+/* ---------- 狀態 ---------- */
+const cards = new Map();   // u → { u, i, m, s, zt:'mz'|'sz'|'hand', idx, fu, pos }
+const ohand = [[], []];     // 看不到牌面的手牌（對手，或觀戰時的雙方）
+const piles = [{}, {}];     // 每邊：deck / gy / rm 的 3D 物件與數量
+let cur = null;             // 上次套用的數量：[{deck, gy:[], rm:[], hand}]
+const labels = new Map();   // u → 攻守數值標籤
+
+function sideOf(view, p) { return p === view.me ? 0 : 1; }
+function readView(view, pre) {
+  const T = new Map(), cnt = [];
+  for (let s = 0; s < 2; s++) {
+    const p = s === 0 ? view.me : 1 - view.me, pl = view.pl[p];
+    pl.mz.forEach((c, i) => c && T.set(c.u, { s, zt: 'mz', idx: i, c, i: c.i, fu: !!c.fu, def: c.pos === 'def' }));
+    pl.sz.forEach((c, i) => c && T.set(c.u, { s, zt: 'sz', idx: i, c, i: c.i, fu: !!c.fu, def: false }));
+    let hand = pl.hand;
+    if (pre && pre.on) hand = hand.slice(0, pre.dealt[s] || 0);
+    const anon = hand.filter(h => !h.u).length;
+    hand.forEach((h, k) => { if (h.u) T.set(h.u, { s, zt: 'hand', idx: k, c: h, i: h.i, fu: true, def: false }); });
+    const deckN = pre && pre.on ? (pre.dropped[s] ? pl.deck + pl.hand.length - (pre.dealt[s] || 0) : 0) : pl.deck;
+    cnt.push({ deck: deckN, gy: pl.gy.slice(), rm: pl.rm.slice(), anon, handN: hand.length });
+  }
+  return { T, cnt };
+}
+
+/* ---------- 牌堆 ---------- */
+function pileMesh(s, kind) {
+  const P = piles[s];
+  if (!P[kind]) {
+    const mats = kind === 'deck' ? [pageMat, pageMat, new THREE.MeshStandardMaterial({ map: texURL(backURL(s)), roughness: .4 }), pageMat, pageMat, pageMat]
+      : [pageMat, pageMat, new THREE.MeshStandardMaterial({ map: texURL('c00.webp'), roughness: .45 }), pageMat, pageMat, pageMat];
+    const m = new THREE.Mesh(new THREE.BoxGeometry(CW, 1, CH), mats); m.castShadow = true; m.receiveShadow = true;
+    m.position.copy(SIDE[kind][s]);
+    if (s === 1) m.rotation.y = PI;
+    if (kind === 'rm') m.rotation.y += PI / 2;
+    m.userData = { kind, s, top: 0 };
+    scene.add(m); P[kind] = m;
+    const lb = makeLabel(); lb.position.copy(SIDE[kind][s]).add(V3(0, .02, s === 0 ? CH / 2 + .14 : -(CH / 2 + .14))); if (kind === 'rm') lb.position.copy(SIDE.rm[s]).add(V3(0, .02, s === 0 ? CW / 2 + .14 : -(CW / 2 + .14)));
+    P[kind + 'L'] = lb;
+  }
+  return P[kind];
+}
+let pageMat;
+function setPile(s, kind, n, topImg) {
+  const m = pileMesh(s, kind), h = Math.max(.004, Math.min(.3, n * .006));
+  m.visible = n > 0; m.scale.y = h; m.position.y = h / 2;
+  if (kind !== 'deck') {
+    const mt = m.material[2], url = topImg ? cardURL(topImg) : backURL(s);
+    if (m.userData.top !== topImg) { m.userData.top = topImg; mt.map = texURL(url); mt.needsUpdate = true; }
+  } else {
+    const mt = m.material[2], url = backURL(s);
+    if (m.userData.back !== url) { m.userData.back = url; mt.map = texURL(url); mt.needsUpdate = true; }
+  }
+  setLabel(piles[s][kind + 'L'], n > 0 ? String(n) : '', s);
+}
+
+/* 數字標籤（攻守、牌堆張數） */
+function makeLabel() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(.62, .155), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+  m.rotation.x = -PI / 2; m.renderOrder = 3; m.userData = { c, t, txt: null }; scene.add(m); return m;
+}
+function setLabel(m, txt, s, kind) {
+  if (!m) return;
+  const key = txt + '|' + (kind || '');
+  if (m.userData.txt === key) return; m.userData.txt = key;
+  const c = m.userData.c, x = c.getContext('2d'); x.clearRect(0, 0, 256, 64);
+  m.visible = !!txt;
+  if (txt) {
+    x.font = '900 34px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const w = Math.min(250, x.measureText(txt).width + 30);
+    x.fillStyle = 'rgba(20,6,12,.78)'; x.beginPath(); x.roundRect(128 - w / 2, 6, w, 52, 14); x.fill();
+    x.strokeStyle = kind === 'up' ? 'rgba(120,255,170,.9)' : kind === 'dn' ? 'rgba(255,120,140,.9)' : 'rgba(243,201,105,.85)'; x.lineWidth = 2; x.stroke();
+    x.fillStyle = kind === 'up' ? '#9dffc4' : kind === 'dn' ? '#ff9aaa' : '#ffe9b3'; x.fillText(txt, 128, 33);
+  }
+  m.userData.t.needsUpdate = true;
+}
+function statLabel(o) {
+  let lb = labels.get(o.u);
+  const show = o.zt === 'mz' && o.c && o.c.atk != null && (o.fu || o.s === 0);
+  if (!show) { if (lb) { lb.visible = false; } return; }
+  if (!lb) { lb = makeLabel(); labels.set(o.u, lb); }
+  const p = zonePos(o.s, 'mz', o.idx);
+  lb.position.set(p.x, .02, p.z + (o.s === 0 ? CH / 2 + .12 : -(CH / 2 + .12)));
+  const d = DB(o.i);
+  const kind = d && d.atk != null ? (o.c.atk > d.atk ? 'up' : o.c.atk < d.atk ? 'dn' : '') : '';
+  setLabel(lb, o.c.atk + ' / ' + (o.c.def != null ? o.c.def : '?'), o.s, kind);
+}
+function dropLabel(u) { const lb = labels.get(u); if (lb) { scene.remove(lb); lb.geometry.dispose(); lb.material.map.dispose(); lb.material.dispose(); labels.delete(u); } }
+
+/* ---------- 手牌（螢幕下方的獨立圖層） ---------- */
+const HD = 3.2;
+let selU = 0;
+function screenToLocal(px, py) {
+  const W = innerWidth, H = innerHeight;
+  const v = V3(px / W * 2 - 1, -(py / H * 2 - 1), .5).applyMatrix4(camera.projectionMatrixInverse);
+  return v.multiplyScalar(-HD / v.z);
+}
+function handBand() {
+  const cs = getComputedStyle(document.documentElement);
+  const hh = parseFloat(cs.getPropertyValue('--hh')) || 150, hv = parseFloat(cs.getPropertyValue('--hv')) || .66;
+  const ar = $('#arena').getBoundingClientRect();
+  return { hh, hv, cx: ar.left + ar.width / 2, w: ar.width };
+}
+function layoutHand() {
+  const list = [...cards.values()].filter(o => o.s === 0 && o.zt === 'hand').sort((a, b) => a.idx - b.idx);
+  const anon = ohand[0];
+  const all = list.length ? list.map(o => ({ o, m: o.m })) : anon.map(m => ({ m }));
+  const n = all.length; if (!n) return;
+  const b = handBand(), H = innerHeight;
+  const ch = b.hh, cw = ch * .69;
+  const sp = n > 1 ? Math.min(cw * 1.04, (b.w * .96 - cw) / (n - 1)) : 0;
+  const a = screenToLocal(0, 0), c = screenToLocal(0, 100), pxPerUnit = 100 / a.distanceTo(c);
+  const sc = ch / pxPerUnit / CH;
+  all.forEach((x, k) => {
+    const off = k - (n - 1) / 2, sel = x.o && x.o.u === selU;
+    const py = H - ch * b.hv + ch / 2 - (sel ? ch * .3 : 0) + Math.abs(off) * 2;
+    const p = screenToLocal(b.cx + off * sp, py); p.z += k * .01 + (sel ? .15 : 0);
+    x.m.userData.home = { pos: p, quat: Q(0, 0, sel ? 0 : -off * .025), s: sc * (sel ? 1.08 : 1) };
+  });
+}
+function updateHand(dt) {
+  const k = 1 - Math.exp(-dt * 14);
+  for (const m of handRoot.children) {
+    const h = m.userData.home; if (!h || m.userData.anim) continue;
+    m.position.lerp(h.pos, k); m.quaternion.slerp(h.quat, k); m.scale.setScalar(m.scale.x + (h.s - m.scale.x) * k);
+  }
+}
+/* 對手手牌：放在決鬥盤遠端，背面朝我方、微微立起 */
+function layoutOppHand() {
+  const n = ohand[1].length;
+  ohand[1].forEach((m, k) => {
+    const off = k - (n - 1) / 2, sp = Math.min(.5, 3.6 / Math.max(1, n));
+    m.userData.home = { pos: V3(off * sp, .25, -3.95 + Math.abs(off) * .04), quat: Q(0, off * .05, 0).multiply(Q(PI / 2 + .45, 0, 0)), s: 1 };
+  });
+}
+function updateOppHand(dt, t) {
+  const k = 1 - Math.exp(-dt * 10);
+  ohand[1].forEach((m, i) => {
+    const h = m.userData.home; if (!h || m.userData.anim) return;
+    const pos = h.pos.clone(); pos.y += Math.sin(t * 1.4 + i) * .015;
+    m.position.lerp(pos, k); m.quaternion.slerp(h.quat, k);
+  });
+}
+
+/* ---------- 位置 ---------- */
+function slotTransform(o) {
+  if (o.zt === 'hand') return null;
+  return { pos: zonePos(o.s, o.zt, o.idx), quat: qZone(o.s, o.fu, o.def), scale: 1 };
+}
+function toScene(m) { if (m.parent !== scene) { m.parent && m.parent.updateMatrixWorld(); scene.attach(m); } }
+function toHand(m) { handRoot.updateMatrixWorld(); m.parent && m.parent.updateMatrixWorld(); handRoot.attach(m); }
+
+/* ---------- 演出：卡片移動 ---------- */
+async function landAnim(m, o, opt = {}) {
+  const t = slotTransform(o), T = SPDT();
+  toScene(m); m.userData.anim = true;
+  const mine = o.s === 0, col = opt.col || (o.fu ? (mine ? COL.cyan : COL.pink) : COL.white);
+  glowUnder(t.pos, col, 1.6, .9 * T);
+  const tilt = qZone(o.s, o.fu, false).clone().multiply(Q(.5, 0, 0));
+  await moveTo(m, { pos: t.pos.clone().add(V3(0, 1.15, mine ? .25 : -.25)), quat: o.s === 0 ? Q(-1.05, 0, 0) : qYaw.clone().multiply(Q(-1.05, 0, 0)), scale: 1 }, .4 * T, E.out);
+  if (o.fu) burst(m.position, { n: 20, col, spd: 1, size: .08, grav: -.5, life: .6 });
+  await wait(.06 * T);
+  await moveTo(m, { pos: t.pos, quat: t.quat }, .14 * T, E.in);
+  if (o.fu) impact(t.pos, col, 1); else { ring(t.pos, COL.white, 1.6, .4); shake(.025, .2); }
+  m.userData.anim = false;
+}
+async function aceAnim(m, o) {
+  const t = slotTransform(o), P = t.pos, T = SPDT();
+  toScene(m); m.userData.anim = true;
+  if (skipping()) { m.position.copy(P); m.quaternion.copy(t.quat); m.userData.anim = false; return; }
+  camLock = true; handRoot.visible = false;
+  const keepT = controls.target.clone(), keepP = camera.position.clone();
+  vignette(1);
+  tween(.6, k => { hemi.intensity = 1.05 - .7 * k; sun.intensity = 1.7 - 1.2 * k; }, E.out);
+  const face = o.s === 0 ? 0 : PI;
+  const hover = P.clone().add(V3(0, 1.35, o.s === 0 ? .15 : -.15));
+  pillar(P, COL.gold, 5, 1.6 * T, .5, .28); ring(P, COL.gold, 4, .9);
+  warm.position.copy(hover).add(V3(0, .4, o.s === 0 ? .8 : -.8)); tween(.8, k => warm.intensity = 4 * k);
+  every(1.6 * T, (dt, k) => {
+    const n = Math.round(10 * pScale);
+    for (let i = 0; i < n; i++) { const a = k * 14 + i * PI * 2 / n, r = .95 - .4 * k; emit(P.clone().add(V3(Math.cos(a) * r, R(.05, .4), Math.sin(a) * r)), V3(-Math.sin(a) * 1.4, R(2, 3.6), Math.cos(a) * 1.4), Math.random() < .1 ? COL.white : COL.gold, R(.05, .1), R(.6, 1), 0, .6); }
+  });
+  const camOff = o.s === 0 ? V3(.35, .75, 2.55) : V3(-.35, 1.2, 2.9);
+  camTo(hover.clone(), hover.clone().add(camOff), 1.1 * T);
+  { const p0 = m.position.clone(), q0 = m.quaternion.clone(), qT = Q(-.18, face, 0);
+    await tween(1.1 * T, k => { m.position.lerpVectors(p0, hover, k); m.quaternion.slerpQuaternions(q0, qT, k).premultiply(Q(0, PI * 2 * k, 0)); m.scale.setScalar(1 + .05 * k); }, E.io); }
+  flashDOM(.45); bloomPulse(.9, .9); shake(.05, .4);
+  ring(hover.clone().setY(0), COL.gold, 5, .7); burst(hover.clone().add(V3(0, 0, -.3)), { n: 70, col: COL.gold, spd: 3.5, up: .6, size: .09, grav: 1.2, life: 1.1 });
+  holoMat.uniforms.o.value = .6;
+  const d = DB(o.i);
+  if (d) aceBanner(d.name, (d.atk != null ? 'ATK ' + d.atk + '　' : '') + '出勤');
+  await every(1.1 * T, (dt, k) => { m.position.y = hover.y + Math.sin(k * PI * 2) * .04; });
+  camTo(keepT, keepP, .75 * T);
+  await moveTo(m, { pos: P.clone().add(V3(0, .6, 0)), quat: qZone(o.s, true, false).clone().multiply(Q(.35, 0, 0)), scale: 1 }, .45 * T, E.io);
+  await moveTo(m, { pos: P, quat: t.quat }, .13 * T, E.in);
+  impact(P, COL.gold, 1.5); ring(P, COL.fire, 5, .8); flashDOM(.25);
+  holoMat.uniforms.o.value = .4;
+  vignette(0);
+  tween(.8, k => { hemi.intensity = .35 + .7 * k; sun.intensity = .5 + 1.2 * k; warm.intensity = 4 * (1 - k); }, E.out);
+  await wait(.35 * T);
+  controls.target.copy(keepT); camLock = false; handRoot.visible = true; m.userData.anim = false;
+}
+async function drawAnim(m, s) {
+  const T = SPDT();
+  m.userData.anim = true;
+  m.position.copy(SIDE.deck[s]).setY(.3); m.quaternion.copy(qZone(s, false, false)); scene.add(m);
+  glowUnder(SIDE.deck[s], COL.gold, 1.2, .5 * T);
+  if (s === 0) {
+    const front = camera.localToWorld(V3(.3, -.55, -3.6));
+    await moveTo(m, { pos: front, quat: camera.quaternion.clone() }, .45 * T, E.io, .6);
+    toHand(m);
+  } else {
+    const home = m.userData.home;
+    await moveTo(m, { pos: home ? home.pos : V3(0, .25, -3.95), quat: home ? home.quat : qDown }, .4 * T, E.io, .5);
+  }
+  m.userData.anim = false;
+}
+async function toPileAnim(m, s, kind) {
+  const T = SPDT(); toScene(m); m.userData.anim = true;
+  const P = SIDE[kind][s].clone().setY(.2);
+  if (kind === 'rm') {
+    every(.45 * T, () => { for (let i = 0; i < Math.round(3 * pScale); i++) emit(m.position.clone().add(V3(R(-.3, .3), R(-.1, .2), R(-.3, .3))), V3(R(-.3, .3), R(.6, 1.6), R(-.3, .3)), COL.purple, R(.06, .11), R(.4, .7), 0, 1); });
+  }
+  await moveTo(m, { pos: P, quat: qZone(s, true, false, kind === 'rm'), scale: 1 }, .45 * T, E.io, .8);
+  glowUnder(SIDE[kind][s], kind === 'rm' ? COL.purple : COL.gold, 1.1, .45 * T);
+  disposeMesh(m);
+}
+async function toOppHandAnim(m) {
+  const T = SPDT(); toScene(m); m.userData.anim = true;
+  setFace(m, 0, 1);
+  ohand[1].push(m); layoutOppHand();
+  const h = m.userData.home;
+  await moveTo(m, { pos: h.pos, quat: h.quat, scale: 1 }, .45 * T, E.io, .6);
+  m.userData.anim = false;
+}
+async function slideAnim(m, o) {
+  const t = slotTransform(o), T = SPDT(); toScene(m); m.userData.anim = true;
+  await moveTo(m, t, .35 * T, E.io, .3);
+  m.userData.anim = false;
+}
+async function flipAnim(m, o) {
+  const t = slotTransform(o), T = SPDT(); m.userData.anim = true;
+  await moveTo(m, { pos: t.pos.clone().add(V3(0, .35, 0)) }, .12 * T, E.out);
+  await moveTo(m, { quat: t.quat }, .22 * T, E.io);
+  await moveTo(m, { pos: t.pos }, .1 * T, E.in);
+  if (o.fu) ring(t.pos, COL.gold, 1.8, .4);
+  m.userData.anim = false;
+}
+
+/* ---------- 同步畫面狀態 ---------- */
+let lastView = null, firstSync = true;
+function sourceFor(s, before, after) {
+  if (after.gy.length < before.gy.length) { before.gy.pop(); return 'gy'; }
+  if (after.rm.length < before.rm.length) { before.rm.pop(); return 'rm'; }
+  if (s === 1 && after.anon < before.anon) { before.anon--; return 'ohand'; }
+  if (after.deck < before.deck) { before.deck--; return 'deck'; }
+  return 'none';
+}
+function destFor(s, before, after) {
+  if (after.gy.length > before.gy.length) { before.gy.push(after.gy[before.gy.length]); return 'gy'; }
+  if (after.rm.length > before.rm.length) { before.rm.push(after.rm[before.rm.length]); return 'rm'; }
+  if (after.anon > before.anon) { before.anon++; return 'ohand'; }
+  if (after.deck > before.deck) { before.deck++; return 'deck'; }
+  return 'gy';
+}
+function spawnAt(src, s, i) {
+  let m;
+  if (src === 'ohand' && ohand[s].length) { m = ohand[s].pop(); if (s === 1) layoutOppHand(); toScene(m); setFace(m, i, s); return m; }
+  m = makeCardMesh(i, s);
+  const base = src === 'gy' ? SIDE.gy[s] : src === 'rm' ? SIDE.rm[s] : src === 'deck' ? SIDE.deck[s] : null;
+  if (base) { m.position.copy(base).setY(.25); m.quaternion.copy(qZone(s, src !== 'deck', false)); }
+  else { m.position.set(0, 2.2, s === 0 ? 1 : -1); m.quaternion.copy(qZone(s, true, false)); m.scale.setScalar(.01); }
+  scene.add(m); return m;
+}
+function sync(view, opt = {}) {
+  if (!B.ready || !view) return Promise.resolve();
+  const { T, cnt } = readView(view, opt.pre);
+  const before = cur ? cur.map(c => ({ deck: c.deck, gy: c.gy.slice(), rm: c.rm.slice(), anon: c.anon })) : cnt.map(() => ({ deck: 0, gy: [], rm: [], anon: 0 }));
+  if (firstSync) { for (let s = 0; s < 2; s++) { before[s].gy = cnt[s].gy.slice(); before[s].rm = cnt[s].rm.slice(); } }
+  const anims = [];
+  // 離開的卡
+  for (const [u, o] of [...cards]) {
+    if (T.has(u)) continue;
+    cards.delete(u); dropLabel(u);
+    const dest = destFor(o.s, before[o.s], cnt[o.s]);
+    if (!o.m.visible) { disposeMesh(o.m); continue; }
+    if (firstSync || opt.instant) { disposeMesh(o.m); continue; }
+    if (dest === 'ohand') anims.push(toOppHandAnim(o.m));
+    else if (dest === 'gy' || dest === 'rm' || dest === 'deck') anims.push(toPileAnim(o.m, o.s, dest));
+  }
+  // 看不到牌面的手牌數量
+  for (let s = 0; s < 2; s++) {
+    const want = cnt[s].anon;
+    while (ohand[s].length > want + 0) {
+      if (before[s].anon > want) { before[s].anon--; const m = ohand[s].pop(); disposeMesh(m); continue; }
+      const m = ohand[s].pop(); disposeMesh(m);
+    }
+  }
+  // 新出現或移動的卡
+  let drawN = [0, 0];
+  for (const [u, t] of T) {
+    let o = cards.get(u);
+    if (!o) {
+      let src = firstSync || opt.instant ? 'none' : (t.zt === 'hand' ? (cnt[t.s].deck < before[t.s].deck ? (before[t.s].deck--, 'deck') : sourceFor(t.s, before[t.s], cnt[t.s])) : sourceFor(t.s, before[t.s], cnt[t.s]));
+      const m = spawnAt(src === 'deck' && t.zt === 'hand' ? 'none' : src, t.s, t.i);
+      o = { u, m, s: t.s, zt: t.zt, idx: t.idx, i: t.i, fu: t.fu, def: t.def, c: t.c };
+      cards.set(u, o); m.userData.u = u;
+      if (t.zt === 'hand') {
+        if (src === 'deck') { const k = drawN[t.s]++; m.visible = false; anims.push(wait(k * .12 * SPDT()).then(() => { m.visible = true; return drawAnim(m, t.s); })); }
+        else { toHand(m); m.scale.setScalar(.01); }
+      } else if (firstSync || opt.instant) { const tr = slotTransform(o); m.position.copy(tr.pos); m.quaternion.copy(tr.quat); m.scale.setScalar(1); }
+      else { anims.push(landAnim(m, o)); }
+    } else {
+      const moved = o.zt !== t.zt || o.idx !== t.idx || o.s !== t.s;
+      const flipped = o.fu !== t.fu || o.def !== t.def;
+      Object.assign(o, { s: t.s, zt: t.zt, idx: t.idx, i: t.i, fu: t.fu, def: t.def, c: t.c });
+      if (t.i && o.m.userData.i !== t.i) setFace(o.m, t.i, t.s);
+      if (moved) {
+        if (t.zt === 'hand') { toHand(o.m); setFace(o.m, t.i, t.s); }
+        else if (o.m.parent === handRoot) anims.push(landAnim(o.m, o));
+        else anims.push(firstSync || opt.instant ? Promise.resolve(Object.assign(o.m.position, slotTransform(o).pos)) : slideAnim(o.m, o));
+      } else if (flipped && t.zt !== 'hand' && !o.m.userData.anim) anims.push(flipAnim(o.m, o));
+    }
+    statLabel(o);
+  }
+  // 看不到牌面的手牌：補上新抽的
+  for (let s = 0; s < 2; s++) {
+    while (ohand[s].length < cnt[s].anon) {
+      const m = makeCardMesh(0, s); m.userData.anon = true; ohand[s].push(m);
+      if (s === 1) { layoutOppHand(); if (firstSync || opt.instant || !(before[s].deck > cnt[s].deck)) { m.position.copy(m.userData.home.pos); m.quaternion.copy(m.userData.home.quat); scene.add(m); } else { before[s].deck--; const k = drawN[s]++; m.visible = false; scene.add(m); anims.push(wait(k * .12 * SPDT()).then(() => { m.visible = true; return drawAnim(m, 1); })); } }
+      else { toHand(m); }
+    }
+  }
+  for (let s = 0; s < 2; s++) {
+    setPile(s, 'deck', cnt[s].deck);
+    setPile(s, 'gy', cnt[s].gy.length, cnt[s].gy[cnt[s].gy.length - 1]);
+    setPile(s, 'rm', cnt[s].rm.length, cnt[s].rm[cnt[s].rm.length - 1]);
+  }
+  cur = cnt; lastView = view; firstSync = false;
+  layoutOppHand(); layoutHand();
+  return Promise.all(anims);
+}
+
+/* ---------- 事件演出（app.js 呼叫） ---------- */
+function findIn(view, u) {
+  for (let p = 0; p < 2; p++) for (const zt of ['mz', 'sz']) { const i = view.pl[p][zt].findIndex(c => c && c.u === u); if (i >= 0) return { s: sideOf(view, p), zt, idx: i, c: view.pl[p][zt][i] }; }
+  return null;
+}
+/* 把單一張卡移到下一個畫面狀態的位置（出勤、蓋放、發動） */
+async function place(u, next, opt = {}) {
+  if (!B.ready || !next || !u) return;
+  const f = findIn(next, u); if (!f) return;
+  const t = { s: f.s, zt: f.zt, idx: f.idx, c: f.c, i: f.c.i, fu: !!f.c.fu, def: f.c.pos === 'def' };
+  let o = cards.get(u), m;
+  if (o && o.zt === t.zt && o.idx === t.idx && o.s === t.s) {
+    if (opt.act && o.zt === 'sz') return actLift(o);
+    if (o.fu !== t.fu || o.def !== t.def) { Object.assign(o, t); return flipAnim(o.m, o); }
+    return;
+  }
+  if (o) m = o.m;
+  else {
+    const before = cur[t.s], after = readView(next).cnt[t.s];
+    const b = { deck: before.deck, gy: before.gy.slice(), rm: before.rm.slice(), anon: before.anon };
+    const src = sourceFor(t.s, b, after);
+    m = spawnAt(src, t.s, t.i);
+    if (src === 'ohand') { cur[t.s].anon = Math.max(0, cur[t.s].anon - 1); }
+    else if (src === 'gy') { cur[t.s].gy.pop(); setPile(t.s, 'gy', cur[t.s].gy.length, cur[t.s].gy[cur[t.s].gy.length - 1]); }
+    else if (src === 'rm') { cur[t.s].rm.pop(); setPile(t.s, 'rm', cur[t.s].rm.length, cur[t.s].rm[cur[t.s].rm.length - 1]); }
+    else if (src === 'deck') { cur[t.s].deck--; setPile(t.s, 'deck', cur[t.s].deck); }
+    o = { u }; cards.set(u, o); m.userData.u = u;
+  }
+  Object.assign(o, t, { m });
+  if (t.i && m.userData.i !== t.i) setFace(m, t.i, t.s);
+  layoutHand(); layoutOppHand();
+  const d = DB(t.i);
+  if (opt.big && t.zt === 'mz' && t.fu) await aceAnim(m, o);
+  else await landAnim(m, o, { col: opt.act ? COL.teal : undefined });
+  statLabel(o);
+  if (opt.act && t.zt === 'sz') await actLift(o);
+}
+async function actLift(o) {
+  const m = o.m, t = slotTransform(o), T = SPDT(), P = t.pos;
+  m.userData.anim = true;
+  const d = DB(o.i), trap = d && d.kind === 't', col = trap ? COL.pink : COL.teal;
+  await moveTo(m, { pos: P.clone().add(V3(0, .9, o.s === 0 ? .25 : -.25)), quat: qZone(o.s, true, false).clone().multiply(Q(.75, 0, 0)) }, .35 * T, E.out);
+  pillar(P, col, 4, 1 * T, .45); ring(P, col, 3, .7);
+  every(.6 * T, () => { for (let i = 0; i < Math.round(4 * pScale); i++) emit(m.position.clone().add(V3(R(-.35, .35), R(-.45, .45), R(-.05, .05))), V3(R(-.2, .2), R(1, 2.2), R(-.2, .2)), col, R(.06, .11), R(.5, .8), 0, .8); });
+  const f = m.userData.front; f.emissive.setRGB(...col);
+  await tween(.6 * T, k => f.emissiveIntensity = .35 * Math.sin(PI * k), E.lin);
+  f.emissiveIntensity = 0;
+  await moveTo(m, { pos: P, quat: t.quat }, .16 * T, E.in);
+  ring(P, col, 2, .4);
+  m.userData.anim = false;
+}
+async function boom(u) {
+  const o = cards.get(u); if (!o) return;
+  cards.delete(u); dropLabel(u);
+  const d = DB(o.i);
+  shatter(o.m, COL.fire); shake(.05, .3);
+  setTimeout(() => disposeMesh(o.m), 50);
+  await wait(.35 * SPDT());
+}
+async function declare(a, b) {
+  const o = cards.get(a); if (!o || skipping()) return;
+  const m = o.m, T = SPDT();
+  const tp = b && cards.get(b) ? cards.get(b).m.position.clone() : V3(0, .6, o.s === 0 ? -3.6 : 3.6);
+  const A0 = slotTransform(o).pos, dir = tp.clone().sub(A0).setY(0).normalize(), yaw = Math.atan2(-dir.x, -dir.z);
+  m.userData.anim = true;
+  await moveTo(m, { pos: A0.clone().add(V3(0, .75, 0)).addScaledVector(dir, -.35), quat: Q(0, yaw, 0).multiply(Q(-1.15, 0, 0)) }, .3 * T, E.out);
+  if (b && cards.get(b)) { const tm = cards.get(b).m; tm.userData.front.emissive.setRGB(1, .2, .1); tween(.5 * T, k => { tm.userData.front.emissiveIntensity = .4 * Math.sin(PI * k); }, E.lin); }
+  await wait(.15 * T);
+}
+async function clash(a, b, opt = {}) {
+  const o = cards.get(a); if (!o) return;
+  const m = o.m, T = SPDT();
+  const tgt = b && cards.get(b);
+  const tp = tgt ? tgt.m.position.clone() : V3(0, .6, o.s === 0 ? -3.6 : 3.6);
+  const A0 = slotTransform(o), dir = tp.clone().sub(A0.pos).setY(0).normalize(), yaw = Math.atan2(-dir.x, -dir.z);
+  m.userData.anim = true;
+  if (!skipping()) {
+    if (Math.abs(m.position.y - A0.pos.y) < .1) await moveTo(m, { pos: A0.pos.clone().add(V3(0, .75, 0)).addScaledVector(dir, -.35), quat: Q(0, yaw, 0).multiply(Q(-1.15, 0, 0)) }, .25 * T, E.out);
+    every(.18 * T, () => { for (let i = 0; i < Math.round(5 * pScale); i++) emit(m.position.clone(), V3(R(-.4, .4), R(-.2, .4), R(-.4, .4)).addScaledVector(dir, -2), COL.fire, R(.08, .13), R(.25, .45), 0, 2); });
+    await moveTo(m, { pos: tgt ? tp.clone().add(V3(0, .28, 0)).addScaledVector(dir, -.2) : tp, quat: Q(0, yaw, 0).multiply(Q(-1.45, 0, 0)) }, .17 * T, E.in);
+    impact(tgt ? tp : tp.clone().setY(0), COL.fire, 1.35); flashDOM(.22); bloomPulse(1, .5);
+    if (!tgt) shake(.09, .45);
+    await wait(.18 * T);
+    await moveTo(m, { pos: A0.pos, quat: A0.quat }, .35 * T, E.io, .3);
+  }
+  m.position.copy(A0.pos); m.quaternion.copy(A0.quat);
+  m.userData.anim = false;
+}
+async function deckDrop(s) {
+  const T = SPDT();
+  if (!cur) return;
+  const m = pileMesh(s, 'deck'); m.visible = true; m.scale.y = .24;
+  const P = SIDE.deck[s].clone().setY(.12);
+  if (skipping()) { m.position.copy(P); return; }
+  m.position.copy(P).add(V3(s ? -.6 : .6, 5, s ? -1 : 1)); m.rotation.z = s ? 1.4 : -1.4;
+  await tween(.62 * T + .1, k => { m.position.lerpVectors(P.clone().add(V3(s ? -.6 : .6, 5, s ? -1 : 1)), P, k); m.rotation.z = (s ? 1.4 : -1.4) * (1 - k); }, E.in);
+  m.rotation.z = 0; impact(SIDE.deck[s].clone().setY(.02), COL.gold, .9);
+}
+async function intro() {
+  if (skipping()) return;
+  camLock = true; fit();
+  const p0 = homeP.clone().add(V3(0, 6, 4)); camera.position.copy(p0); camera.lookAt(homeT);
+  await camTo(homeT, homeP, 1.2 * SPDT());
+  controls.target.copy(homeT); camLock = false;
+}
+function reset() {
+  for (const o of cards.values()) disposeMesh(o.m);
+  cards.clear(); for (const u of [...labels.keys()]) dropLabel(u);
+  for (const s of [0, 1]) { for (const m of ohand[s]) disposeMesh(m); ohand[s] = []; }
+  cur = null; lastView = null; firstSync = true; selU = 0;
+  for (const s of [0, 1]) for (const k of ['deck', 'gy', 'rm']) if (piles[s][k]) piles[s][k].visible = false;
+}
+
+/* ---------- DOM 介面 ---------- */
+let vigEl, flashEl, bannerEl;
+function vignette(o) { if (vigEl) vigEl.style.opacity = o; }
+function flashDOM(o) { if (!flashEl || skipping()) return; flashEl.style.transition = 'none'; flashEl.style.opacity = o; void flashEl.offsetWidth; flashEl.style.transition = 'opacity .4s ease-out'; flashEl.style.opacity = 0; }
+function aceBanner(a, b) {
+  if (!bannerEl) return;
+  bannerEl.querySelector('b').textContent = a; bannerEl.querySelector('span').textContent = b || '';
+  bannerEl.classList.remove('show'); void bannerEl.offsetWidth; bannerEl.classList.add('show');
+}
+
+/* ---------- 相機 ---------- */
+let homeT = V3(), homeP = V3(), camLock = false;
+function arenaRect() { const r = $('#arena').getBoundingClientRect(); return r.width > 40 && r.height > 40 ? r : { left: 0, top: 0, width: innerWidth, height: innerHeight }; }
+function fit() {
+  const W = innerWidth, H = innerHeight, ar = arenaRect();
+  const a = ar.width / ar.height, portrait = a < .85;
+  camera.fov = portrait ? 50 : 38; camera.aspect = a;
+  camera.clearViewOffset(); camera.updateProjectionMatrix();
+  const polar = portrait ? .66 : .58, yTop = .92, yBot = -.92;
+  const pts = [[3.2, 2.8, yBot], [-3.2, 2.8, yBot], [3.2, -2.8, yTop], [-3.2, -2.8, yTop]];
+  const cands = [];
+  for (let tz = -.6; tz <= 1.8; tz += .1) {
+    for (let d = 4; d < 40; d += .1) {
+      const t = V3(0, 0, tz); camera.position.copy(t).add(V3(0, Math.cos(polar) * d, Math.sin(polar) * d)); camera.lookAt(t); camera.updateMatrixWorld();
+      let ok = true;
+      for (const [x, z, lim] of pts) { const v = V3(x, 0, z).project(camera); if (Math.abs(v.x) > .98 || (z > 0 ? v.y < lim : v.y > lim)) { ok = false; break; } }
+      if (ok && V3(0, .3, -4.05).project(camera).y > 1.02) ok = false;
+      if (ok) { const c = (V3(0, 0, 2.8).project(camera).y + V3(0, 0, -2.8).project(camera).y) / 2; cands.push({ d, tz, off: Math.abs(c) }); break; }
+    }
+  }
+  const dmin = Math.min(...cands.map(c => c.d)), best = cands.filter(c => c.d <= dmin * 1.03).sort((x, y) => x.off - y.off)[0] || { d: 12, tz: .5 };
+  homeT = V3(0, 0, best.tz); homeP = homeT.clone().add(V3(0, Math.cos(polar) * best.d, Math.sin(polar) * best.d));
+  controls.minDistance = best.d * .5; controls.maxDistance = best.d * 1.3;
+  // 讓「決鬥區」對準 #arena 的範圍，畫布本身鋪滿整個畫面
+  camera.setViewOffset(ar.width, ar.height, -ar.left, -ar.top, W, H);
+  camera.updateProjectionMatrix();
+}
+async function camTo(t, p, d) { const t0 = controls.target.clone(), p0 = camera.position.clone(); await tween(d, k => { controls.target.lerpVectors(t0, t, k); camera.position.lerpVectors(p0, p, k); camera.lookAt(controls.target); }, E.io); }
+function resetView() { fit(); camera.position.copy(homeP); controls.target.copy(homeT); camera.lookAt(homeT); controls.update(); }
+B.resetView = async () => { camLock = true; fit(); await camTo(homeT, homeP, .5); controls.target.copy(homeT); camLock = false; };
+
+/* ---------- DOM 對照：點擊轉送與位置 ---------- */
+function screenRectOf(obj, w = CW, h = CH) {
+  if (!obj || !obj.parent) return null;
+  obj.updateMatrixWorld();
+  const cs = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([x, y]) => V3(x, y, 0).applyMatrix4(obj.matrixWorld).project(camera));
+  const xs = cs.map(v => (v.x + 1) / 2 * innerWidth), ys = cs.map(v => (1 - v.y) / 2 * innerHeight);
+  const l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
+  return { left: l, top: t, right: r, bottom: b, width: r - l, height: b - t, x: l, y: t, toJSON() { return this; } };
+}
+const zoneProbe = new THREE.Object3D();
+function zoneRect(s, zt, i) {
+  const p = zonePos(s, zt, i); zoneProbe.position.copy(p); zoneProbe.quaternion.copy(qFlat); if (!zoneProbe.parent) scene.add(zoneProbe);
+  return screenRectOf(zoneProbe, CW * 1.1, CH * 1.05);
+}
+function pileRect(s, kind) { zoneProbe.position.copy(SIDE[kind][s]).setY(.05); zoneProbe.quaternion.copy(kind === 'rm' ? qZone(s, true, false, true) : qFlat); if (!zoneProbe.parent) scene.add(zoneProbe); return screenRectOf(zoneProbe, CW, CH); }
+function patch(el, fn) { if (el) el.getBoundingClientRect = () => fn() || { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 }; }
+function patchDOM() {
+  if (!B.ready) return;
+  for (let s = 0; s < 2; s++) {
+    for (const zt of ['mz', 'sz']) {
+      document.querySelectorAll('#' + (zt === 'mz' ? 'm' : 's') + s + ' .zone').forEach(z => {
+        const i = +z.dataset.zi; patch(z, () => zoneRect(s, zt, i));
+        const c = z.querySelector('[data-u]'); if (c) { const u = +c.dataset.u; patch(c, () => { const o = cards.get(u); return o ? screenRectOf(o.m) : zoneRect(s, zt, i); }); }
+      });
+    }
+    document.querySelectorAll('#p' + s + ' .pile').forEach(pl => {
+      const kind = pl.classList.contains('deck') ? 'deck' : pl.classList.contains('gy') ? 'gy' : 'rm';
+      patch(pl, () => pileRect(s, kind));
+    });
+  }
+  document.querySelectorAll('#h0 .card').forEach((c, k) => {
+    const u = +c.dataset.u;
+    patch(c, () => { const o = u ? cards.get(u) : null; const m = o ? o.m : ohand[0][k]; return m ? screenRectOf(m) : null; });
+  });
+  document.querySelectorAll('#h1 .card').forEach((c, k) => patch(c, () => ohand[1][k] ? screenRectOf(ohand[1][k]) : null));
+}
+function domFor(hit) {
+  const u = hit.userData.u;
+  if (u) return document.querySelector('#plane [data-u="' + u + '"]') || document.querySelector('#h0 [data-u="' + u + '"]');
+  if (hit.userData.kind) {
+    const v = G().V; if (!v) return null;
+    const p = hit.userData.s === 0 ? v.me : 1 - v.me;
+    return document.querySelector('[data-pile="' + hit.userData.kind + p + '"]');
+  }
+  return null;
+}
+/* 高亮：讀 app.js 畫好的 DOM class（可行動、可攻擊、可選擇…） */
+const HL = [['picked', [.5, 1, .6], .55], ['pick', [.35, .9, 1], .45], ['can-atk', [1, .35, .15], .5], ['tgt', [1, .2, .2], .5], ['can', [1, .78, .3], .4], ['sel', [1, .95, .7], .35]];
+let zoneGlows = [];
+function highlight() {
+  if (!B.ready) return;
+  const hl = new Map();
+  document.querySelectorAll('#plane .zone [data-u]').forEach(e => {
+    const z = e.parentElement, u = +e.dataset.u;
+    for (const [k, col, a] of HL) if (z.classList.contains(k) || e.classList.contains(k)) { hl.set(u, [col, a]); break; }
+  });
+  document.querySelectorAll('#h0 .card[data-u]').forEach(e => {
+    const u = +e.dataset.u;
+    if (e.classList.contains('sel')) hl.set(u, HL[5].slice(1)); else if (e.classList.contains('can')) hl.set(u, HL[4].slice(1));
+  });
+  const ns = document.querySelector('#h0 .card.sel'); const nu = ns ? +ns.dataset.u : 0;
+  if (nu !== selU) { selU = nu; layoutHand(); }
+  for (const [u, o] of cards) { const h = hl.get(u), gl = o.m.userData.glow; gl.visible = !!h; if (h) { gl.material.color.setRGB(...h[0]); gl.userData.a = h[1]; } }
+  // 可放置的空格（手動選位置）
+  for (const z of zoneGlows) scene.remove(z); zoneGlows = [];
+  document.querySelectorAll('.zone.zpick').forEach(z => {
+    const s = +z.dataset.s, zt = z.classList.contains('mz') ? 'mz' : 'sz', i = +z.dataset.zi;
+    const m = new THREE.Mesh(glowGeo, glowMat.clone()); m.material.color.setRGB(.4, 1, .7); m.userData.a = .6; m.position.copy(zonePos(s, zt, i)).setY(.01); m.quaternion.copy(qFlat); m.userData.zone = { s, zt, i }; scene.add(m); zoneGlows.push(m);
+  });
+  const gyCan = document.querySelector('#p0 .pile.gy.can'); const gp = piles[0].gy; if (gp) gp.userData.can = !!gyCan;
+}
+function pick(ev) {
+  const r = new THREE.Raycaster(), p = new THREE.Vector2(ev.clientX / innerWidth * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
+  r.setFromCamera(p, camera);
+  const objs = [...handRoot.children, ...[...cards.values()].map(o => o.m).filter(m => m.parent === scene && m.visible), ...ohand[1], ...zoneGlows];
+  for (const s of [0, 1]) for (const k of ['deck', 'gy', 'rm']) if (piles[s][k] && piles[s][k].visible) objs.push(piles[s][k]);
+  const hits = r.intersectObjects(objs, false);
+  return hits.length ? hits[0].object : null;
+}
+function onTap(ev) {
+  const hit = pick(ev);
+  if (hit && hit.userData.zone) { const z = hit.userData.zone; const el = document.querySelector('#' + (z.zt === 'mz' ? 'm' : 's') + z.s + ' .zone[data-zi="' + z.i + '"]'); if (el) el.click(); return; }
+  const el = hit ? domFor(hit) : null;
+  if (el) el.click(); else { const st = $('#stage'); if (st) st.click(); }
+}
+let hoverEl = null;
+function onHover(ev) {
+  if (document.body.classList.contains('narrow')) return;
+  const hit = pick(ev); const el = hit ? domFor(hit) : null;
+  if (el && el !== hoverEl) el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  hoverEl = el; canvas.style.cursor = el ? 'pointer' : '';
+}
+
+/* ---------- 迴圈 ---------- */
+let last = performance.now(), T0 = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const real = Math.min(1, Math.max(0, (now - last) / 1000)), dt = Math.min(.05, real); last = now; T0 += dt;
+  const on = document.body.classList.contains('b3d') && $('#game').classList.contains('on');
+  if (!on || document.hidden) return;
+  // 動畫用實際經過時間，裝置變慢時也跟 app.js 的節奏對得上
+  runTweens(real); updateParticles(dt); updateDebris(dt); updateHand(dt); updateOppHand(dt, T0);
+  holoMat.uniforms.t.value = T0;
+  const pulse = .65 + .35 * Math.sin(T0 * 6);
+  for (const o of cards.values()) { const gl = o.m.userData.glow; if (gl.visible) gl.material.opacity = (gl.userData.a || .4) * pulse; }
+  for (const z of zoneGlows) z.material.opacity = (z.userData.a || .5) * pulse;
+  if (piles[0].gy) piles[0].gy.material[2].emissiveIntensity = piles[0].gy.userData.can ? .3 * pulse : 0;
+  if (!camLock) controls.update();
+  handRoot.position.copy(camera.position); handRoot.quaternion.copy(camera.quaternion);
+  let sx = 0, sy = 0; if (shakeT > 0) { shakeT -= dt; const a = shakeA * Math.max(0, shakeT / shakeD); sx = R(-a, a); sy = R(-a, a); }
+  camera.position.x += sx; camera.position.y += sy;
+  composer.render();
+  camera.position.x -= sx; camera.position.y -= sy;
+}
+
+/* ---------- 初始化 ---------- */
+function resize() {
+  if (!renderer) return;
+  const W = innerWidth, H = innerHeight;
+  renderer.setSize(W, H); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(W, H);
+  const keepT = controls.target.clone(), off = camera.position.clone().sub(keepT);
+  const was = homeP.clone().sub(homeT);
+  fit();
+  if (was.lengthSq() > 0 && Math.abs(off.length() - was.length()) > .01) { camera.position.copy(homeT).add(off.setLength(homeP.distanceTo(homeT))); controls.target.copy(homeT); }
+  else { camera.position.copy(homeP); controls.target.copy(homeT); }
+  camera.lookAt(controls.target);
+  pMat.uniforms.pr.value = renderer.getPixelRatio() * innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  layoutHand(); layoutOppHand();
+}
+function setQuality(q) {
+  quality = q === 'std' ? 'std' : 'high';
+  const hi = quality === 'high';
+  renderer.setPixelRatio(hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.25));
+  sun.castShadow = hi; bloom.enabled = hi; pScale = hi ? 1 : .55;
+  resize();
+}
+function init() {
+  const game = $('#game'); if (!game) return;
+  canvas = document.createElement('canvas'); canvas.id = 'b3d'; game.insertBefore(canvas, game.firstChild);
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  loader = new THREE.TextureLoader();
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(40, 1, .1, 100); scene.add(camera);
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .45;
+  hemi = new THREE.HemisphereLight(0xffe6c4, 0x2a0f1c, 1.05); scene.add(hemi);
+  sun = new THREE.DirectionalLight(0xfff0d8, 1.7); sun.position.set(3, 9, 5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 25 }); sun.shadow.bias = -.0006; scene.add(sun);
+  warm = new THREE.PointLight(0xffa040, 0, 8, 1.6); scene.add(warm);
+  hud = new THREE.Scene(); hud.environment = scene.environment; hud.environmentIntensity = .25;
+  handRoot = new THREE.Group(); hud.add(new THREE.HemisphereLight(0xffe6c4, 0x2a0f1c, .75)); const hs = new THREE.DirectionalLight(0xfff0d8, .9); hs.position.set(2, 6, 8); hud.add(hs, handRoot);
+  controls = new OrbitControls(camera, canvas);
+  Object.assign(controls, { enableDamping: true, dampingFactor: .08, enablePan: false, minPolarAngle: .12, maxPolarAngle: 1.12, minAzimuthAngle: -.9, maxAzimuthAngle: .9, rotateSpeed: .6 });
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const hp = new RenderPass(hud, camera); hp.clear = false; hp.clearDepth = true; composer.addPass(hp);
+  bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .32, .4, .93); composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  makeTextures(); initParticles();
+  geoCard = new THREE.BoxGeometry(CW, CH, CT);
+  edgeMat = new THREE.MeshStandardMaterial({ color: 0xd9b26a, metalness: .75, roughness: .32 });
+  pageMat = new THREE.MeshStandardMaterial({ color: 0xe8d6b0, roughness: .9 });
+  glowGeo = new THREE.PlaneGeometry(CW * 1.3, CH * 1.22);
+  glowMat = new THREE.MeshBasicMaterial({ map: canvasTex(128, 160, (c, w, h) => { const r = c.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * .62); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.55, 'rgba(255,255,255,.8)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, w, h); }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .5 });
+  geoHolo = new THREE.PlaneGeometry(CW, CH);
+  holoMat = new THREE.ShaderMaterial({
+    uniforms: { t: { value: 0 }, o: { value: .4 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec2 vUv;varying float vA;void main(){vUv=uv;vec4 mv=modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*vec3(0.,0.,1.));vA=dot(n,normalize(-mv.xyz));gl_Position=projectionMatrix*mv;}',
+    fragmentShader: 'uniform float t,o;varying vec2 vUv;varying float vA;void main(){float b=vUv.x*1.3+vUv.y*.9+vA*2.2+t*.22;vec3 c=.5+.5*cos(6.2831*(b+vec3(0.,.33,.67)));float s=pow(.5+.5*sin((vUv.x+vUv.y)*8.-t*1.7),10.);float m=smoothstep(.08,.14,vUv.x)*smoothstep(.92,.86,vUv.x)*smoothstep(.27,.33,vUv.y)*smoothstep(.9,.85,vUv.y);gl_FragColor=vec4(c*(.08+.12*m+.7*s)*o,1.);}'
+  });
+  // 決鬥盤與背景
+  const base = new THREE.Mesh(new THREE.BoxGeometry(BW + .14, .22, BD + .14), new THREE.MeshStandardMaterial({ color: 0x3a1a0e, metalness: .7, roughness: .35 }));
+  base.position.y = -.11; base.receiveShadow = true; scene.add(base);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(BW, BD), new THREE.MeshStandardMaterial({ map: texURL('b3d_board.jpg'), roughness: .72, metalness: .12 }));
+  board.rotation.x = -PI / 2; board.position.y = .001; board.receiveShadow = true; scene.add(board);
+  const zones = new THREE.Mesh(new THREE.PlaneGeometry(BW, BD), new THREE.MeshBasicMaterial({ map: zoneTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .9 }));
+  zones.rotation.x = -PI / 2; zones.position.y = .004; scene.add(zones);
+  const bg = texURL('b3d_bg.jpg'); scene.background = bg;
+  const cover = () => { const ia = 1.5, ca = innerWidth / innerHeight; bg.repeat.set(1, 1); bg.offset.set(0, 0); if (ca < ia) { bg.repeat.x = ca / ia; bg.offset.x = (1 - bg.repeat.x) / 2; } else { bg.repeat.y = ia / ca; bg.offset.y = (1 - bg.repeat.y) / 2; } };
+  cover(); addEventListener('resize', cover);
+  // 疊在 3D 上的演出元素
+  vigEl = document.createElement('div'); vigEl.id = 'b3dVig'; game.appendChild(vigEl);
+  flashEl = document.createElement('div'); flashEl.id = 'b3dFlash'; game.appendChild(flashEl);
+  bannerEl = document.createElement('div'); bannerEl.id = 'b3dBanner'; bannerEl.innerHTML = '<div><b></b><span></span></div>'; document.body.appendChild(bannerEl);
+  // 點擊：拖曳是轉視角，輕點才算選卡
+  let down = null;
+  canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  canvas.addEventListener('pointerup', e => {
+    if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y, dt = performance.now() - down.t; down = null;
+    if (dx * dx + dy * dy > 64 || dt > 600) return;
+    onTap(e);
+  });
+  canvas.addEventListener('click', e => e.stopPropagation());
+  let hv = 0; canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || down) return; const t = performance.now(); if (t - hv < 60) return; hv = t; onHover(e); });
+  addEventListener('resize', () => requestAnimationFrame(resize));
+  if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(resize)).observe($('#arena'));
+  let fxq = 'high'; try { fxq = localStorage.getItem('fwduel-fxq') || 'high'; } catch (e) { }
+  setQuality(fxq);
+  resetView();
+  B.ready = true;
+  requestAnimationFrame(frame);
+}
+
+Object.assign(B, {
+  sync, place, boom, declare, clash, deckDrop, intro, reset, setQuality, patch: patchDOM, highlight,
+  get busy() { return tweens.length > 0; },
+  _dbg() { return { hand: handRoot.children.map(m => ({ p: m.position.toArray().map(x => +x.toFixed(2)), s: +m.scale.x.toFixed(3), h: m.userData.home ? m.userData.home.pos.toArray().map(x => +x.toFixed(2)) : null, hs: m.userData.home ? +m.userData.home.s.toFixed(3) : null, a: !!m.userData.anim, v: m.visible })), band: handBand(), hv: handRoot.visible }; }
+});
+try { init(); document.body.classList.add('b3d'); dispatchEvent(new Event('b3dready')); } catch (e) { console.error('[3D] 初始化失敗，改用 2D 盤面', e); B.on = false; document.body.classList.remove('b3d'); }

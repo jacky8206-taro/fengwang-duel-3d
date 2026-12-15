@@ -383,7 +383,7 @@ async function publishRoom(code, hostNick, theme, opt) {
     playing: !!(opt && opt.playing),
     viewers: Math.max(0, (opt && opt.viewers) | 0)
   };
-  const baseRow = { code, host_nick: String(hostNick || '決鬥者').slice(0, 20), host_uid: user ? user.id : null, theme: String(theme || 'classic').slice(0, 20), updated_at: new Date().toISOString() };
+  const baseRow = { code, host_nick: String(hostNick || '決鬥者').slice(0, 20), host_uid: user ? user.id : null, theme: ('3d:' + String(theme || 'classic')).slice(0, 20), updated_at: new Date().toISOString() };
   const row = hasSpecCols === false ? baseRow : Object.assign({}, baseRow, pubState);
   let { error } = await sb.from('fw_rooms').upsert(row, { onConflict: 'code' });
   if (error && hasSpecCols !== false && isMissingSpecCol(error)) {
@@ -436,7 +436,8 @@ async function listPublicRooms() {
     hasSpecCols = true;
   }
   if (error) return { ok: false, rows: [], missing: isMissingTable(error), msg: error.message, specSupported: hasSpecCols !== false };
-  const rows = (data || []).filter(rm => !(rm.playing && !rm.spectate));
+  // 3D 版只列出 3D 版的房間（theme 欄位以「3d:」開頭）
+  const rows = (data || []).filter(rm => typeof rm.theme === 'string' && rm.theme.indexOf('3d:') === 0 && !(rm.playing && !rm.spectate)).map(rm => Object.assign({}, rm, { theme: rm.theme.slice(3) }));
   return { ok: true, rows, specSupported: hasSpecCols !== false };
 }
 
@@ -456,7 +457,7 @@ function countSpecPresence(state) {
 function createSpectateHost(code, handlers) {
   if (!sb || !code) return null;
   handlers = handlers || {};
-  const chName = 'fwspec:' + String(code).toUpperCase();
+  const chName = 'fw3dspec:' + String(code).toUpperCase();
   const ch = sb.channel(chName, {
     config: { broadcast: { self: false, ack: false }, presence: { key: 'host-' + code } }
   });
@@ -566,7 +567,7 @@ function joinSpectate(code, handlers) {
   }
   function connect() {
     if (closed) return;
-    ch = sb.channel('fwspec:' + room, {
+    ch = sb.channel('fw3dspec:' + room, {
       config: { broadcast: { self: false, ack: false }, presence: { key: sid } }
     });
     ch.on('presence', { event: 'sync' }, () => {

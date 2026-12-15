@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0e0620">
-<title>封王決鬥 PHOENIXES DUEL</title>
+<title>封王決鬥 3D PHOENIXES DUEL</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -27,6 +27,7 @@ window.FWSW = new Promise(function (done) {
 <link rel="stylesheet" href="style.css?v=1211sp1">
 <link rel="stylesheet" href="duelfx.css?v=1214nofx">
 <link rel="stylesheet" href="theme.css?v=1206th1">
+<link rel="stylesheet" href="b3d.css?v=3d1">
 </head>
 <body>
 <div id="bg"><i class="r1"></i><i class="r2"></i></div>
@@ -130,6 +131,8 @@ window.FWSW = new Promise(function (done) {
     <button class="btn ghost" id="bHelp2">規則說明</button>
     <button class="btn ghost" id="bSpeed">動畫：一般</button>
     <button class="btn ghost" id="bFxQ">特效品質：高</button>
+    <button class="btn ghost" id="b3dView">重設視角</button>
+    <button class="btn ghost" id="b3dMode">3D 盤面：開</button>
     <button class="btn ghost" id="bBigFx">大型演出：開</button>
     <button class="btn ghost" id="bManualZone">手動選位置：關</button>
     <div class="oprow"><span>對手展示</span><button class="opb" id="bOppM" aria-label="減少秒數">−</button><b id="oppSec">2.5 秒</b><button class="opb" id="bOppP" aria-label="增加秒數">＋</button></div>
@@ -189,14 +192,14 @@ window.FWSW = new Promise(function (done) {
 <div id="skipHint">點一下畫面略過</div>
 
 <script src="supabase.min.js"></script>
-<script src="cloud.js?v=1211sp1"></script>
+<script src="cloud.js?v=3d1"></script>
 <script src="peerjs.min.js"></script>
 <script src="engine.js?v=1211dec1"></script>
 <script src="cards.js?v=1211dec1"></script>
 <script src="ai.js?v=1211dec1"></script>
 <script src="duelfx.js?v=1214nofx"></script>
 <script src="audio.js?v=1207ux2"></script>
-<script src="app.js?v=1214nofx"></script>
+<script src="app.js?v=3d1"></script>
 <script src="theme.js?v=1206sl1"></script>
 <script src="deck.js?v=1211dec1"></script>
 <script src="gallery.js?v=1211dec1"></script>
@@ -204,5 +207,7 @@ window.FWSW = new Promise(function (done) {
 <script src="tutor.js?v=1207ux2"></script>
 <script src="orbit.js?v=1207ux2"></script>
 <script src="pwa.js?v=1207ux2"></script>
+<script type="importmap">{"imports":{"three":"./lib/three/build/three.module.min.js","three/addons/":"./lib/three/examples/jsm/"}}</script>
+<script type="module" src="board3d.js?v=3d1"></script>
 </body>
 </html>

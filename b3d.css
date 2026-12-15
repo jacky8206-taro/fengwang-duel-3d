@@ -1,0 +1,15 @@
+/* 3D 盤面模式（body.b3d）：DOM 版的場地與手牌只留做對照，看不見也點不到 */
+#b3d{position:absolute;inset:0;width:100%;height:100%;display:none;z-index:0;touch-action:none}
+body.b3d #b3d{display:block}
+body.b3d #arena{pointer-events:none}
+body.b3d #plane,body.b3d #h0,body.b3d #h1,body.b3d #stands{opacity:0!important;pointer-events:none!important}
+body.b3d #h0 *,body.b3d #h1 *,body.b3d #plane *{pointer-events:none!important}
+#b3dVig{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 30%,rgba(0,0,0,.85) 80%);opacity:0;transition:opacity .5s}
+#b3dFlash{position:absolute;inset:0;z-index:2;pointer-events:none;background:#fff8e8;opacity:0}
+#b3dBanner{position:fixed;left:0;right:0;top:40%;z-index:60;pointer-events:none;text-align:center;opacity:0}
+#b3dBanner div{padding:14px 10px;background:linear-gradient(90deg,transparent,rgba(60,10,10,.85) 20%,rgba(60,10,10,.85) 80%,transparent);border-top:2px solid #f3c969;border-bottom:2px solid #f3c969}
+#b3dBanner b{display:block;font-size:clamp(22px,6vw,44px);line-height:1.1;color:#ffe9b3;text-shadow:0 0 18px #ff8a2a,0 2px 0 #5a1a00}
+#b3dBanner span{display:block;margin-top:4px;font-size:clamp(14px,3.4vw,20px);color:#f3c969;letter-spacing:.12em}
+#b3dBanner.show{animation:b3dBn 2.2s ease-out forwards}
+@keyframes b3dBn{0%{opacity:0;transform:scaleY(.2) translateX(-12%)}12%{opacity:1;transform:scaleY(1) translateX(0)}80%{opacity:1;transform:translateX(2%)}100%{opacity:0;transform:translateX(10%)}}
+@media (prefers-reduced-motion:reduce){#b3dBanner.show{animation:none;opacity:0}}
