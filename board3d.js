@@ -398,11 +398,15 @@ function updateHand(dt) {
 }
 /* 對手手牌：放在對手名牌下方的空地（跟我方手牌一樣是螢幕上的圖層），背面朝我、縮小排成一排 */
 function oppHandRect(nFix) {
+  const pl = $('#plate1'); const r = pl && pl.getBoundingClientRect();
   const n = nFix || Math.max(1, ohand[1].length);
-  const ch = Math.max(46, Math.min(118, innerHeight * .17)), cw = ch * .69;
-  const sp = n > 1 ? Math.min(cw * .78, (innerWidth * .34 - cw) / (n - 1)) : 0;
-  const w = cw + sp * (n - 1), cx = innerWidth / 2, vis = .56;
-  return { cx, top: -ch * (1 - vis), ch, cw, sp, n, left: cx - w / 2, right: cx + w / 2, bottom: ch * vis };
+  if (!r || !r.width) return { cx: innerWidth - 120, top: 70, ch: 56, cw: 39, sp: 20, n, left: innerWidth - 220, right: innerWidth - 20, bottom: 126 };
+  let ch = Math.max(40, Math.min(92, r.height * 1.05, innerHeight * .15));
+  const pb = $('#phaseBtn'), m = pb && pb.getBoundingClientRect();
+  if (m && m.width && m.top > r.bottom && m.left < r.right && m.right > r.left) ch = Math.max(36, Math.min(ch, m.top - r.bottom - 14));
+  const cw = ch * .69, sp = n > 1 ? Math.min(cw * .62, (r.width - 8 - cw) / (n - 1)) : 0;
+  const w = cw + sp * (n - 1), right = r.right - 6;
+  return { cx: right - w / 2, top: r.bottom + 6, ch, cw, sp, n, left: right - w, right, bottom: r.bottom + 6 + ch };
 }
 function layoutOppHand() {
   const n = ohand[1].length; if (!n || !camera) return;
@@ -411,8 +415,8 @@ function layoutOppHand() {
   const sc = b.ch / pxPerUnit / CH;
   ohand[1].forEach((m, k) => {
     const off = k - (n - 1) / 2;
-    const p = screenToLocal(b.cx + off * b.sp, b.top + b.ch / 2 + Math.abs(off) * 2); p.z += k * .01;
-    m.userData.home = { pos: p, quat: Q(0, PI, PI - off * .04), s: sc, hud: true };
+    const p = screenToLocal(b.cx + off * b.sp, b.top + b.ch / 2 + Math.abs(off) * 1.5); p.z += k * .01;
+    m.userData.home = { pos: p, quat: Q(0, PI, off * .03), s: sc, hud: true };
   });
 }
 /* 對手手牌的目標位置換算成場景座標（從場上飛回手牌時用） */
@@ -433,7 +437,7 @@ function slotTransform(o) {
   if (o.zt === 'hand') return null;
   return { pos: zonePos(o.s, o.zt, o.idx), quat: qZone(o.s, o.fu, o.def), scale: 1 };
 }
-function toScene(m) { if (m.parent !== scene) { m.parent && m.parent.updateMatrixWorld(); scene.attach(m); } }
+function toScene(m) { m.userData.tok = {}; if (m.parent !== scene) { m.parent && m.parent.updateMatrixWorld(); scene.attach(m); } }
 function toHand(m) { handRoot.updateMatrixWorld(); m.parent && m.parent.updateMatrixWorld(); handRoot.attach(m); }
 
 /* ---------- 演出：卡片移動 ---------- */
@@ -499,14 +503,20 @@ async function drawAnim(m, s) {
   glowUnder(SIDE.deck[s], COL.gold, 1.2, .5 * T);
   if (s === 0) {
     const front = camera.localToWorld(V3(.3, -.55, -3.6));
+    const tok = m.userData.tok = {};
     await moveTo(m, { pos: front, quat: camera.quaternion.clone() }, .45 * T, E.io, .6);
-    toHand(m);
+    // 飛行途中這張牌可能已經被拿去出牌（抽到馬上發動），就交給後面的演出，不要再收回手牌
+    if (m.userData.tok !== tok) return;
+    const inHand = [...cards.values()].some(o => o.m === m && o.zt === 'hand');
+    if (inHand && m.parent === scene) toHand(m);
+    if (inHand) m.userData.anim = false;
   } else {
+    const tok = m.userData.tok = {};
     layoutOppHand(); const w = oppHomeWorld(m);
     await moveTo(m, w, .4 * T, E.io, .5);
-    toHand(m);
+    if (m.userData.tok !== tok) return;
+    if (ohand[1].includes(m)) { if (m.parent === scene) toHand(m); m.userData.anim = false; }
   }
-  m.userData.anim = false;
 }
 async function toPileAnim(m, s, kind) {
   const T = SPDT(); toScene(m); m.userData.anim = true;
@@ -523,7 +533,8 @@ async function toOppHandAnim(m) {
   setFace(m, 0, 1);
   ohand[1].push(m); layoutOppHand();
   await moveTo(m, oppHomeWorld(m), .45 * T, E.io, .6);
-  toHand(m); m.userData.anim = false;
+  if (ohand[1].includes(m) && m.parent === scene) toHand(m);
+  m.userData.anim = false;
 }
 async function slideAnim(m, o) {
   const t = slotTransform(o), T = SPDT(); toScene(m); m.userData.anim = true;
@@ -867,11 +878,15 @@ function hudObstacles() {
   const out = [];
   const add = (sel, pad = 6) => { const el = document.querySelector(sel); if (!el || el.hidden) return; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || getComputedStyle(el).display === 'none') return; out.push({ l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad }); };
   ['#plate0', '#plate1', '#phaseBtn', '#gear', '#rbtns', '#bEmote', '#status'].forEach(k => add(k));
-  const oh = oppHandRect(7); out.push({ l: oh.left - 6, t: -10, r: oh.right + 6, b: oh.bottom + 4 });
+  const oh = oppHandRect(9); out.push({ l: oh.left - 6, t: oh.top - 4, r: oh.right + 6, b: oh.bottom + 4 });
   return out;
 }
+let fitKey = '';
 function fit() {
   const W = innerWidth, H = innerHeight;
+  const key = W + 'x' + H + ':' + hudObstacles().map(o => Math.round(o.l) + ',' + Math.round(o.t) + ',' + Math.round(o.r) + ',' + Math.round(o.b)).join(';') + ':' + (document.querySelector('#inspect') ? getComputedStyle(document.querySelector('#inspect')).display : '');
+  if (key === fitKey && B._fit) { camera.aspect = W / H; camera.fov = B._fit.fov; camera.updateProjectionMatrix(); return; }
+  fitKey = key;
   camera.aspect = W / H; camera.clearViewOffset();
   const ins = document.querySelector('#inspect'), ir = ins && getComputedStyle(ins).display !== 'none' ? ins.getBoundingClientRect() : null;
   const L = ir && ir.width > 20 ? ir.right + 8 : 6, Rt = W - 6, T = 4;
@@ -896,14 +911,14 @@ function fit() {
   const place = (fov, polar, tx, tz, d) => { const t = V3(tx, 0, tz); camera.position.copy(t).add(V3(0, Math.cos(polar) * d, Math.sin(polar) * d)); camera.lookAt(t); camera.updateMatrixWorld(); };
   const cardPx = (x, z) => { const a = V3(x, 0, z - CH / 2).project(camera), b = V3(x, 0, z + CH / 2).project(camera); return Math.abs(a.y - b.y) / 2 * H; };
   let best = null;
-  for (const fov of [30, 35, 40, 46]) {
+  for (const fov of [32, 38, 44]) {
     camera.fov = fov; camera.updateProjectionMatrix();
     for (const polar of [.36, .44, .52, .6]) {
-      for (let tx = -.9; tx <= .91; tx += .3) {
-        for (let tz = -.4; tz <= 1.21; tz += .2) {
+      for (let tx = -.6; tx <= .61; tx += .3) {
+        for (let tz = -.4; tz <= 1.11; tz += .3) {
           let lo = 2, hi = 60;
           place(fov, polar, tx, tz, hi); if (!okAt()) continue;
-          for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; place(fov, polar, tx, tz, m); if (okAt()) hi = m; else lo = m; }
+          for (let k = 0; k < 13; k++) { const m = (lo + hi) / 2; place(fov, polar, tx, tz, m); if (okAt()) hi = m; else lo = m; }
           place(fov, polar, tx, tz, hi);
           // 分數：對手後排的牌有多大（最難看清楚的位置）為主，加上我方前排；太平的俯角稍微扣分，保留立體感
           const far = cardPx(0, -ROWZ.sz), near = cardPx(0, ROWZ.mz);
@@ -1178,7 +1193,7 @@ function init() {
   });
   canvas.addEventListener('click', e => e.stopPropagation());
   let hv = 0; canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || down) return; const t = performance.now(); if (t - hv < 60) return; hv = t; onHover(e); });
-  addEventListener('resize', () => requestAnimationFrame(resize));
+  let rzT = 0; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => requestAnimationFrame(resize), 120); });
   if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(resize)).observe($('#arena'));
   let fxq = 'high'; try { fxq = localStorage.getItem('fwduel-fxq') || 'high'; } catch (e) { }
   setQuality(fxq);
@@ -1190,6 +1205,7 @@ function init() {
 Object.assign(B, {
   sync, place, boom, declare, clash, deckDrop, intro, reset, setQuality, patch: patchDOM, highlight, actStart, actEnd, chainLink, chainRes, chainEnd,
   get busy() { return tweens.length > 0; },
+  _cards() { return [...cards.values()].map(o => { const mp = o.m.userData.front.map, im = mp && mp.image; return { u: o.u, i: o.i, s: o.s, zt: o.zt, idx: o.idx, fu: o.fu, def: o.def, vis: o.m.visible, par: o.m.parent === scene ? 'scene' : o.m.parent ? 'hud' : 'none', img: im ? String(im.src || im.currentSrc || '').split('/').pop() + ':' + (im.naturalWidth || im.width || 0) : 'none' }; }); },
   _dbg() { return { hand: handRoot.children.map(m => ({ p: m.position.toArray().map(x => +x.toFixed(2)), s: +m.scale.x.toFixed(3), h: m.userData.home ? m.userData.home.pos.toArray().map(x => +x.toFixed(2)) : null, hs: m.userData.home ? +m.userData.home.s.toFixed(3) : null, a: !!m.userData.anim, v: m.visible })), band: handBand(), hv: handRoot.visible }; }
 });
 try { init(); document.body.classList.add('b3d'); dispatchEvent(new Event('b3dready')); } catch (e) { console.error('[3D] 初始化失敗，改用 2D 盤面', e); B.on = false; document.body.classList.remove('b3d'); }
