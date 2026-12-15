@@ -1123,7 +1123,7 @@ async function play(e, nextView) {
     }
     case 'clash': {
       // 3D：衝刺、命中、擋下的聲音跟著動畫播（原本錯用了「進入戰鬥階段」的音效）
-      if (D3()) { const bc3 = e.b ? findCard(e.b) : null, def3 = !!(bc3 && bc3.pos === 'def'); await B3D.clash(e.a, e.b, { def: def3, block: def3 && e.av != null && e.dv != null && e.av <= e.dv }); break; }
+      if (D3()) { const bc3 = e.b ? findCard(e.b) : null, def3 = !!(bc3 && bc3.pos === 'def'); await B3D.clash(e.a, e.b, { def: def3, block: def3 && e.av != null && e.dv != null && e.av <= e.dv, av: e.av }); break; }
       const a = elOf(e.a), b = elOf(e.b);
       if (!a) { if (b) { const r = rectOf(b); const n = node('burst', r.x, r.y); await wait(300 * T); n.remove(); } break; }
       const mine = !a.closest('.side-opp'), bc = findCard(e.b);

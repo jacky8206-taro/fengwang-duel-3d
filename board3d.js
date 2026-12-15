@@ -13,6 +13,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -835,6 +836,196 @@ async function declare(a, b) {
   if (b && cards.get(b)) { const tm = cards.get(b).m; tm.userData.front.emissive.setRGB(1, .2, .1); tween(.5 * T, k => { tm.userData.front.emissiveIntensity = .4 * Math.sin(PI * k); }, E.lin); }
   await wait(.15 * T);
 }
+/* ---------- 屬性攻擊特效（地＝火焰斬擊與爆炸、光＝雷擊、水＝冰晶、闇＝暗影漩渦）與 3D 漫畫衝擊幀 ---------- */
+let freezeT = 0, manga = null, fx3 = null, starTex = null, tScale = 1, rtq = [];
+// 不受頓幀影響的計時（衝擊幀的閃幀節奏用），跟著畫面迴圈走
+function after(fn, ms) { rtq.push({ t: ms / 1000, fn }); }
+const VS_UV = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+function fx3Load() {
+  if (fx3) return fx3;
+  const rep = u => { const t = texURL(u); t.wrapS = THREE.RepeatWrapping; return t; };
+  fx3 = { slash: rep('fx3_slash.webp'), vortex: texURL('fx3_vortex.webp'), frost: texURL('fx3_frost.webp'), explo: texURL('fx3_explo.webp'), smoke: texURL('fx3_smoke.webp'), spark: texURL('fx3_spark.webp'), ice: null };
+  loadGLB('fx3_ice.glb').then(g => { const m = {}; g.traverse(o => { if (o.isMesh) m[o.name] = o.geometry; }); fx3.ice = m; }).catch(() => { });
+  return fx3;
+}
+function attrOf(i) { const d = DB(i); return d && d.attr ? d.attr : '地'; }
+// 面向鏡頭的彩帶（沿曲線），寬度中段最寬、兩端收尖
+function ribbonGeo(curve, w, n = 48) {
+  const pos = [], uv = [], idx = [], cam = camera.position;
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, p = curve.getPoint(u), tg = curve.getTangent(u), view = cam.clone().sub(p).normalize();
+    const s = tg.clone().cross(view).normalize().multiplyScalar(w * (.25 + .75 * Math.sin(PI * Math.min(1, u * 1.15))));
+    pos.push(p.x + s.x, p.y + s.y, p.z + s.z, p.x - s.x, p.y - s.y, p.z - s.z); uv.push(u, 1, u, 0);
+    if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+}
+// 會流動的能量帶材質：head／tail 控制從起點長出、尾端收掉
+function flowMat(map, col, mix = .45) {
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: map }, col: { value: new THREE.Color(...col) }, t: { value: 0 }, head: { value: 0 }, tail: { value: 0 }, op: { value: 1 }, mixc: { value: mix } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: VS_UV,
+    fragmentShader: 'uniform sampler2D map; uniform vec3 col; uniform float t, head, tail, op, mixc; varying vec2 vUv;' +
+      'void main(){ float u = vUv.x; if (u > head || u < tail) discard; float e = smoothstep(tail, tail + .22, u) * smoothstep(head, head - .05, u);' +
+      'vec4 c = texture2D(map, vec2(u * 2.2 - t, vUv.y)); vec3 rgb = mix(c.rgb, c.rgb * col * 1.7, mixc); float edge = smoothstep(0., .35, vUv.y) * smoothstep(1., .65, vUv.y);' +
+      'gl_FragColor = vec4(rgb * 1.9, c.a * e * op * edge); }'
+  });
+}
+// 閃電、電弧用的發光線材質：中心白熱、外圍染色
+function glowLineMat(col) {
+  return new THREE.ShaderMaterial({
+    uniforms: { col: { value: new THREE.Color(...col) }, op: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: VS_UV,
+    fragmentShader: 'uniform vec3 col; uniform float op; varying vec2 vUv; void main(){ float d = abs(vUv.y - .5) * 2.; float core = smoothstep(.32, 0., d); float glow = smoothstep(1., 0., d) * .55;' +
+      'gl_FragColor = vec4(mix(col, vec3(1.), core) * (core * 2.4 + glow * 1.4), (core + glow) * op); }'
+  });
+}
+// 序列圖（爆炸、煙霧）：面向鏡頭播放
+function flipbook(tex, cols, frames, p, size, dur, { additive = false, col = [1, 1, 1], rise = 0, boost = 1 } = {}) {
+  if (skipping()) return Promise.resolve();
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: tex }, f: { value: 0 }, cols: { value: cols }, col: { value: new THREE.Color(...col) }, boost: { value: boost } },
+    transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, vertexShader: VS_UV,
+    fragmentShader: 'uniform sampler2D map; uniform float f, cols, boost; uniform vec3 col; varying vec2 vUv; void main(){ float i = floor(f); vec2 cell = vec2(mod(i, cols), cols - 1. - floor(i / cols));' +
+      'vec4 c = texture2D(map, (cell + vUv) / cols); gl_FragColor = vec4(c.rgb * col * boost, c.a); }'
+  });
+  const m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat)); m.position.copy(p); m.scale.setScalar(size); m.renderOrder = 7;
+  const ro = R(0, PI * 2);
+  return tween(dur, k => { mat.uniforms.f.value = Math.min(frames - 1, k * frames); camera.getWorldQuaternion(m.quaternion); m.rotateZ(ro); m.position.y = p.y + rise * k; }, E.lin).then(() => kill(m));
+}
+function groundDecal(tex, p, col, size, op = 1, add2 = true) {
+  const m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(...col), transparent: true, opacity: op, depthWrite: false, blending: add2 ? THREE.AdditiveBlending : THREE.NormalBlending })));
+  m.rotation.x = -PI / 2; m.position.copy(p).setY(.04); m.scale.setScalar(size); m.renderOrder = 4; return m;
+}
+function boltPts(a, b, depth = 5, off = .28) {
+  let pts = [a.clone(), b.clone()];
+  for (let d = 0; d < depth; d++) {
+    const np = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) { const len = pts[i].distanceTo(pts[i + 1]); const m = pts[i].clone().lerp(pts[i + 1], .5).add(V3(R(-1, 1), R(-.25, .25), R(-1, 1)).multiplyScalar(len * off)); np.push(m, pts[i + 1]); }
+    pts = np;
+  }
+  return pts;
+}
+function bolt(a, b, col, w, dur, depth = 5) {
+  if (skipping()) return Promise.resolve();
+  const curve = new THREE.CatmullRomCurve3(boltPts(a, b, depth), false, 'catmullrom', 0);
+  const m = add(new THREE.Mesh(ribbonGeo(curve, w, 64), glowLineMat(col))); m.renderOrder = 8;
+  return tween(dur, k => { m.material.uniforms.op.value = (k < .15 ? 1 : (Math.random() < .3 ? .25 : 1)) * (1 - k * k); }, E.lin).then(() => kill(m));
+}
+// 漫畫星爆（衝擊點的放射尖刺剪影）
+function starTexture() {
+  if (starTex) return starTex;
+  starTex = canvasTex(512, 512, (c, w) => {
+    const pts = 22, cx = w / 2; c.beginPath();
+    for (let k = 0; k < pts * 2; k++) { const a = k / (pts * 2) * PI * 2 + R(-.05, .05), r = k % 2 ? w * R(.1, .17) : w * R(.3, .49); c.lineTo(cx + Math.cos(a) * r, cx + Math.sin(a) * r); }
+    c.closePath(); c.lineJoin = 'miter'; c.lineWidth = 14; c.strokeStyle = '#120604'; c.stroke(); c.fillStyle = '#fffaf0'; c.fill();
+    c.beginPath(); for (let k = 0; k < 16; k++) { const a = k / 16 * PI * 2 + .1, r = k % 2 ? w * .06 : w * .16; c.lineTo(cx + Math.cos(a) * r, cx + Math.sin(a) * r); } c.closePath(); c.fillStyle = '#ffe9a0'; c.fill();
+  });
+  return starTex;
+}
+function starBurst(p, size, col) {
+  if (skipping()) return;
+  const m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: starTexture(), color: new THREE.Color(...col), transparent: true, depthTest: false, depthWrite: false, toneMapped: false })));
+  m.position.copy(p); m.renderOrder = 12; const ro = R(0, PI * 2);
+  tween(.26, k => { camera.getWorldQuaternion(m.quaternion); m.rotateZ(ro + k * .3); m.scale.setScalar(size * (.35 + 1.1 * E.out(Math.min(1, k * 2.2)))); m.material.opacity = k < .55 ? 1 : (1 - k) / .45; }, E.lin).then(() => kill(m));
+}
+// 漫畫衝擊幀：命中瞬間頓幀＋黑白反相閃幀＋集中線（後製 Shader）
+function mangaPass() {
+  return new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, amt: { value: 0 }, inv: { value: 0 }, ctr: { value: new THREE.Vector2(.5, .5) }, asp: { value: 1 }, seed: { value: 1 }, tint: { value: 0 } },
+    vertexShader: VS_UV,
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform float amt, inv, asp, seed, tint; uniform vec2 ctr; varying vec2 vUv;' +
+      'float h(float x){ return fract(sin(x * 127.1 + seed * 31.7) * 43758.5453); }' +
+      'void main(){ vec4 c = texture2D(tDiffuse, vUv); if (amt <= 0.) { gl_FragColor = c; return; }' +
+      'vec2 d = vUv - ctr; d.x *= asp; float r = length(d), a = atan(d.y, d.x);' +
+      'float l = dot(c.rgb, vec3(.299, .587, .114)); float ink = smoothstep(.085, .14, l);' +
+      'float N = 260.; float id = floor((a + 3.14159) / 6.28318 * N); float w = h(id);' +
+      'float inner = .12 + .2 * h(id + 7.); float line = step(.42, w) * smoothstep(inner, inner + .1, r);' +
+      'float v = mix(ink, 1. - ink, inv); v = mix(v, inv > .5 ? 1. : 0., line);' +
+      'vec3 paper = vec3(1., .96, .88) * 4.; vec3 o = mix(vec3(.015), paper, v); o = mix(o, o * vec3(1., .3, .22), tint * (1. - v));' +
+      'gl_FragColor = vec4(mix(c.rgb, o, amt), c.a); }'
+  });
+}
+function mangaHit(p, heavy, lethal) {
+  if (skipping() || RMQ.matches || !manga) return;
+  const v = p.clone().project(camera), U = manga.uniforms;
+  U.ctr.value.set((v.x + 1) / 2, (v.y + 1) / 2); U.asp.value = innerWidth / innerHeight; U.seed.value = Math.random() * 100; U.tint.value = lethal ? 1 : 0;
+  freezeT = heavy ? (lethal ? .14 : .1) : .055;
+  if (heavy) {
+    U.amt.value = 1; U.inv.value = 1;
+    after(() => { U.inv.value = 0; }, lethal ? 80 : 62);
+    after(() => { U.amt.value = 0; }, lethal ? 150 : 118);
+    const f0 = camera.fov; camera.fov = f0 * .955; camera.updateProjectionMatrix();
+    after(() => { tween(.18, k => { camera.fov = f0 * (.955 + .045 * k); camera.updateProjectionMatrix(); }, E.out); }, 90);
+  } else {
+    U.amt.value = .85; U.inv.value = 0; after(() => { U.amt.value = 0; }, 48);
+  }
+}
+// 攻擊出手時的屬性演出（卡片衝出去的同時）
+function elemPre(kind, from, to, T) {
+  if (skipping()) return;
+  const F = fx3Load();
+  const up = V3(0, 1, 0), mid = from.clone().lerp(to, .5).add(V3(0, 1.1 + from.distanceTo(to) * .12, 0));
+  if (kind === '地' || kind === '闇') {
+    const col = kind === '地' ? [1, .55, .2] : [.62, .3, 1];
+    const side = V3(to.z - from.z, 0, from.x - to.x).normalize().multiplyScalar(kind === '地' ? .55 : -.4);
+    const curve = new THREE.QuadraticBezierCurve3(from.clone().add(V3(0, .55, 0)), mid.add(side), to.clone().add(V3(0, .3, 0)));
+    const mat = flowMat(F.slash, col, kind === '地' ? .3 : .85);
+    if (kind === '闇') mat.uniforms.col.value.setRGB(.55, .22, 1);
+    const m = add(new THREE.Mesh(ribbonGeo(curve, kind === '地' ? .3 : .24), mat)); m.renderOrder = 8;
+    const d = .32 * T + .05;
+    tween(d + .32, k => { const t = k * (d + .32); mat.uniforms.t.value = t * 3.5; mat.uniforms.head.value = Math.min(1, t / d); mat.uniforms.tail.value = Math.max(0, (t - d * .55) / .5); }, E.lin).then(() => kill(m));
+    every(d, (dt, k) => { const p = curve.getPoint(Math.min(1, k)); for (let i = 0; i < Math.round(4 * pScale); i++) emit(p.clone().add(V3(R(-.08, .08), R(-.08, .08), R(-.08, .08))), V3(R(-.6, .6), R(.1, 1.2), R(-.6, .6)), kind === '地' ? (Math.random() < .3 ? COL.gold : COL.fire) : COL.purple, R(.05, .1), R(.3, .6), kind === '地' ? -1 : 0, 2); });
+  } else if (kind === '光') {
+    // 目標上方聚電
+    const top = to.clone().setY(3.2);
+    every(.3 * T, () => { for (let i = 0; i < Math.round(5 * pScale); i++) { const a = R(0, PI * 2), r = R(.6, 1.2), p = top.clone().add(V3(Math.cos(a) * r, R(-.3, .3), Math.sin(a) * r)); emit(p, top.clone().sub(p).multiplyScalar(3), COL.cyan, R(.05, .1), R(.2, .35), 0, 0); } });
+    bolt(top.clone().add(V3(R(-.4, .4), .2, R(-.4, .4))), top.clone().add(V3(R(-.4, .4), -.2, R(-.4, .4))), [.5, .85, 1], .05, .2 * T, 3);
+  } else if (kind === '水') {
+    const fr = groundDecal(F.frost, to, [.6, .9, 1], .2, .95);
+    tween(.9, k => { fr.scale.setScalar(.2 + 2.3 * E.out(Math.min(1, k * 2.2))); fr.material.opacity = .95 * (k < .7 ? 1 : (1 - k) / .3); }, E.lin).then(() => kill(fr));
+    every(.3 * T, () => { for (let i = 0; i < Math.round(3 * pScale); i++) { const a = R(0, PI * 2), r = R(.2, 1.1); emit(to.clone().add(V3(Math.cos(a) * r, .05, Math.sin(a) * r)), V3(0, R(.2, .6), 0), COL.white, R(.04, .08), R(.4, .8), -.2, 1.5); } });
+  }
+}
+// 命中瞬間的屬性演出
+function elemHit(kind, p, power = 1) {
+  if (skipping()) return;
+  const F = fx3Load(), hp = p.clone().setY(Math.max(.25, p.y));
+  if (kind === '地') {
+    flipbook(F.explo, 8, 64, hp.clone().add(V3(0, .35, 0)), 2.8 * power, 1.1, { boost: 1.6, rise: .4 });
+    after(() => flipbook(F.smoke, 6, 36, hp.clone().add(V3(0, .6, 0)), 2.6 * power, 1.4, { col: [.42, .36, .32], rise: 1 }), 220);
+    burst(hp, { n: 70, col: COL.fire, spd: 4, up: 1.2, size: .09, grav: 2.5, life: 1.2 });
+    every(1.2, () => { if (Math.random() < .5) emit(p.clone().setY(.05).add(V3(R(-.7, .7), 0, R(-.7, .7))), V3(R(-.1, .1), R(.3, .9), R(-.1, .1)), COL.fire, R(.04, .08), R(.6, 1.1), -.3, 1); });
+  } else if (kind === '光') {
+    const top = p.clone().setY(3.4);
+    bolt(top, hp, [.55, .85, 1], .2, .36, 6);
+    bolt(top.clone().add(V3(R(-.8, .8), 0, R(-.8, .8))), hp.clone().add(V3(R(-.4, .4), 0, R(-.4, .4))), [.6, .8, 1], .06, .26, 5);
+    after(() => bolt(top.clone().add(V3(R(-.6, .6), 0, R(-.6, .6))), hp, [.7, .9, 1], .09, .22, 6), 70);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2 + R(-.3, .3), e = p.clone().setY(.04).add(V3(Math.cos(a) * R(.9, 1.6), 0, Math.sin(a) * R(.9, 1.6))); after(() => bolt(p.clone().setY(.05), e, [.4, .75, 1], .035, .28, 4), R(0, 160)); }
+    const sp = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fxMat(F.spark, [.7, .9, 1], 1))); sp.position.copy(hp); sp.renderOrder = 9;
+    tween(.35, k => { camera.getWorldQuaternion(sp.quaternion); sp.scale.setScalar(.5 + 2.6 * E.out(k)); sp.material.opacity = 1 - k; }, E.lin).then(() => kill(sp));
+    burst(hp, { n: 60, col: COL.cyan, spd: 5, up: .8, size: .07, grav: 1, life: .6 });
+  } else if (kind === '水') {
+    const geos = F.ice ? Object.keys(F.ice).filter(k => /^ice_\d/.test(k)).map(k => F.ice[k]) : [];
+    const mat = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, emissive: 0x2b6a9c, emissiveIntensity: .55, roughness: .06, metalness: .05, transparent: true, opacity: .88, envMapIntensity: 1.6 });
+    const ms = [];
+    for (let i = 0; i < 7; i++) {
+      const g = geos.length ? geos[i % geos.length] : new THREE.ConeGeometry(.12, 1, 6);
+      const m = add(new THREE.Mesh(g, mat)); const a = i / 7 * PI * 2 + R(-.2, .2), r = i === 0 ? 0 : R(.3, .62);
+      m.position.copy(p).setY(0).add(V3(Math.cos(a) * r, 0, Math.sin(a) * r)); m.rotation.set(Math.sin(a) * r * .9, R(0, PI * 2), -Math.cos(a) * r * .9);
+      const s = (i === 0 ? 1.25 : R(.55, 1)) * power; m.scale.set(s, 0.001, s); m.renderOrder = 6; ms.push([m, s, i * .045]);
+    }
+    tween(.95, k => { const t = k * .95; for (const [m, s, d] of ms) { const u = Math.min(1, Math.max(0, (t - d) / .13)); const out = t > .7 ? Math.max(0, 1 - (t - .7) / .12) : 1; m.scale.y = s * E.out(u) * out + .001; } }, E.lin).then(() => {
+      for (const [m] of ms) { const tip = m.position.clone().add(V3(0, .5, 0)); burst(tip, { n: 16, col: COL.cyan, spd: 2.6, up: .8, size: .07, grav: 3, life: .7 }); scene.remove(m); }
+      mat.dispose();
+    });
+    burst(hp, { n: 40, col: COL.white, spd: 3, up: 1, size: .07, grav: 2, life: .7 });
+  } else if (kind === '闇') {
+    const vx = groundDecal(F.vortex, p, [.75, .4, 1], .4, 1);
+    tween(1.1, k => { vx.rotation.z -= .12; vx.scale.setScalar(.4 + 2.6 * E.out(Math.min(1, k * 2))); vx.material.opacity = k < .7 ? 1 : (1 - k) / .3; }, E.lin).then(() => kill(vx));
+    every(.8, () => { for (let i = 0; i < Math.round(6 * pScale); i++) { const a = R(0, PI * 2), r = R(1.2, 1.9), q = p.clone().setY(R(.05, .7)).add(V3(Math.cos(a) * r, 0, Math.sin(a) * r)); const v = p.clone().setY(.3).sub(q).multiplyScalar(2.2); v.add(V3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(1.4)); emit(q, v, Math.random() < .3 ? COL.pink : COL.purple, R(.05, .1), R(.35, .55), 0, .6); } });
+    burst(hp, { n: 50, col: COL.purple, spd: 3.5, up: .7, size: .09, grav: .5, life: .8 });
+  }
+}
 async function clash(a, b, opt = {}) {
   const o = cards.get(a); if (!o) return;
   const m = o.m, T = SPDT();
@@ -845,9 +1036,16 @@ async function clash(a, b, opt = {}) {
   if (!skipping()) {
     if (Math.abs(m.position.y - A0.pos.y) < .1) await moveTo(m, { pos: A0.pos.clone().add(V3(0, .75, 0)).addScaledVector(dir, -.35), quat: Q(0, yaw, 0).multiply(Q(-1.15, 0, 0)) }, .25 * T, E.out);
     S('dash');
+    // 依攻擊方屬性的演出：火焰斬擊／暗影能量波先飛出去，卡片緊跟著撞上
+    const kind = attrOf(o.i), hitP = tgt ? tp.clone() : tp.clone().setY(.3);
+    elemPre(kind, A0.pos.clone(), hitP, T);
+    if (kind === '地' || kind === '闇' || kind === '光') await wait(.14 * T);
     every(.18 * T, () => { for (let i = 0; i < Math.round(5 * pScale); i++) emit(m.position.clone(), V3(R(-.4, .4), R(-.2, .4), R(-.4, .4)).addScaledVector(dir, -2), COL.fire, R(.08, .13), R(.25, .45), 0, 2); });
     await moveTo(m, { pos: tgt ? tp.clone().add(V3(0, .28, 0)).addScaledVector(dir, -.2) : tp, quat: Q(0, yaw, 0).multiply(Q(-1.45, 0, 0)) }, .17 * T, E.in);
     impact(tgt ? tp : tp.clone().setY(0), COL.fire, 1.35); flashDOM(.22); bloomPulse(1, .5);
+    { const heavy = !opt.block && (!tgt || (opt.av || 0) >= 2200), kind = attrOf(o.i);
+      if (!opt.block) { starBurst(hitP.clone().add(V3(0, .35, 0)), heavy ? 2.4 : 1.5, kind === '光' ? [1, 1, .9] : [1, .97, .9]); mangaHit(hitP, heavy, !!opt.lethal); }
+      elemHit(kind, hitP, opt.block ? .7 : heavy ? 1.2 : 1); }
     S('impact'); if (opt.block) S('block', { delay: .03 }); else if (opt.def) S('chain_break', { vol: .7, rate: .8 });
     if (!tgt) shake(.09, .45);
     await wait(.18 * T);
@@ -1080,7 +1278,10 @@ function frame(now) {
   const on = document.body.classList.contains('b3d') && $('#game').classList.contains('on');
   if (!on || document.hidden) return;
   // 動畫用實際經過時間，裝置變慢時也跟 app.js 的節奏對得上
-  runTweens(real); updateParticles(dt); updateDebris(dt); updateHand(dt); updateOppHand(dt, T0);
+  // 命中頓幀：衝擊幀期間整個畫面停住一瞬間
+  let fz = tScale; if (freezeT > 0) { freezeT -= real * tScale; fz = 0; }
+  if (rtq.length) { const rr = real * tScale; for (const q of rtq.slice()) { q.t -= rr; if (q.t <= 0) { rtq.splice(rtq.indexOf(q), 1); try { q.fn(); } catch (e) { } } } }
+  runTweens(real * fz); updateParticles(dt * fz); updateDebris(dt * fz); updateHand(dt); updateOppHand(dt, T0);
   holoMat.uniforms.t.value = T0; if (lavaMat) { lavaMat.uniforms.t.value = T0; embers(dt); } updateGears(dt);
   const pulse = .65 + .35 * Math.sin(T0 * 6);
   for (const o of cards.values()) { const gl = o.m.userData.glow; if (gl.visible) gl.material.opacity = (gl.userData.a || .4) * pulse; }
@@ -1416,8 +1617,9 @@ function init() {
   composer.addPass(new RenderPass(scene, camera));
   const hp = new RenderPass(hud, camera); hp.clear = false; hp.clearDepth = true; composer.addPass(hp);
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .32, .4, .93); composer.addPass(bloom);
+  manga = mangaPass(); composer.addPass(manga);
   composer.addPass(new OutputPass());
-  makeTextures(); initParticles();
+  makeTextures(); initParticles(); try { fx3Load(); } catch (e) { }
   geoCard = new THREE.BoxGeometry(CW, CH, CT);
   edgeMat = new THREE.MeshStandardMaterial({ color: 0xd9b26a, metalness: .75, roughness: .32 });
   pageMat = new THREE.MeshStandardMaterial({ color: 0xe8d6b0, roughness: .9 });
@@ -1463,6 +1665,9 @@ Object.assign(B, {
   /* 某一方半場中央在螢幕上的位置（給 DOM 的傷害數字用） */
   // 盤面座標 (x, z) 在固定鏡頭下的畫面位置（不受動畫中的鏡頭移動影響），給 HUD 排版用
   proj(x, z) { if (!camera) return null; const c = camera.clone(); c.position.copy(homeP); c.lookAt(homeT); c.updateMatrixWorld(); const v = V3(x, 0, z).project(c); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; },
+  // 測試用：在對手場地中間播一次指定屬性的攻擊演出
+  _slow(x) { tScale = x; },
+  _fx(kind, heavy = true) { const to = V3(0, .05, -.62), from = V3(0, .05, .62); elemPre(kind, from, to, 1); after(() => { starBurst(to.clone().add(V3(0, .35, 0)), heavy ? 2.4 : 1.5, [1, .97, .9]); mangaHit(to, heavy, false); elemHit(kind, to, 1.2); }, 320); },
   sidePt(side) { if (!camera) return null; const v = V3(0, .3, side === 0 ? 1.6 : -1.6).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; },
   _cards() { return [...cards.values()].map(o => { const mp = o.m.userData.front.map, im = mp && mp.image; return { u: o.u, i: o.i, s: o.s, zt: o.zt, idx: o.idx, fu: o.fu, def: o.def, vis: o.m.visible, par: o.m.parent === scene ? 'scene' : o.m.parent ? 'hud' : 'none', img: im ? String(im.src || im.currentSrc || '').split('/').pop() + ':' + (im.naturalWidth || im.width || 0) : 'none' }; }); },
   _dbg() { return { hand: handRoot.children.map(m => ({ p: m.position.toArray().map(x => +x.toFixed(2)), s: +m.scale.x.toFixed(3), h: m.userData.home ? m.userData.home.pos.toArray().map(x => +x.toFixed(2)) : null, hs: m.userData.home ? +m.userData.home.s.toFixed(3) : null, a: !!m.userData.anim, v: m.visible })), band: handBand(), hv: handRoot.visible }; }
