@@ -10,7 +10,7 @@
   const KEY = 'fwduel-a2hs-later', LATER = 3 * 864e5;
   let deferred = null;
 
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; const b = document.querySelector('#a2hs .a2go'); if (b) b.hidden = false; });
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; document.querySelectorAll('#a2hs .a2go,#a2gate .a2go').forEach(b => { b.hidden = false; }); });
   window.addEventListener('appinstalled', () => close(true));
 
   function snoozed() { try { return Date.now() - (+localStorage.getItem(KEY) || 0) < LATER; } catch (e) { return false; } }
@@ -56,6 +56,27 @@
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
   }
 
+  // 3D 版：手機用瀏覽器開啟（還沒加入主畫面）時，只顯示加入主畫面的說明，不進遊戲。
+  // 從主畫面開啟才是全螢幕、固定橫向。網址加 ?web=1 可以略過（測試用）
+  function gate() {
+    document.documentElement.classList.add('a2gate-on');
+    const el = document.createElement('div'); el.id = 'a2gate'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '加入主畫面');
+    el.innerHTML = '<div class="a2g-in"><img class="a2g-logo" src="ui_logo.webp" alt="封王決鬥">'
+      + '<b class="a2g-t">請先把封王決鬥加入主畫面</b>'
+      + '<span class="a2g-s">從主畫面開啟後會全螢幕、固定橫向遊玩，素材也會存在手機裡，下次開啟不用再下載。</span>'
+      + steps() + '</div>';
+    document.body.appendChild(el);
+    const go = el.querySelector('.a2go');
+    if (go) go.onclick = async () => { if (!deferred) return; deferred.prompt(); try { await deferred.userChoice; } catch (e) { } deferred = null; go.hidden = true; };
+    const ext = el.querySelector('.a2ext');
+    if (ext) ext.onclick = () => { const u = new URL(location.href); u.searchParams.set('openExternalBrowser', '1'); location.href = u.href; };
+  }
+  const bypass = /[?&]web=1\b/.test(location.search);
+  if (!standalone && (iOS || android) && !bypass && !document.documentElement.classList.contains('embedded')) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', gate); else gate();
+    window.FWA2HS = { show() { }, standalone, gated: true };
+    return;
+  }
   function maybe() {
     if (standalone || !(iOS || android) || snoozed()) return;
     const wait = () => { const l = document.getElementById('loading'); if (l && !l.classList.contains('done')) return setTimeout(wait, 600); setTimeout(show, 1500); };

@@ -1598,10 +1598,10 @@ if ($('#b3dMode')) $('#b3dMode').onclick = () => {
 (function saDebug() { const v = new URLSearchParams(location.search).get('sa'); if (v) document.body.style.cssText += ';--sal:' + (+v) + 'px;--sar:' + (+v) + 'px;--sab:21px'; })();
 (function b3dRotate() {
   const el = document.createElement('div'); el.id = 'b3dRot';
-  el.innerHTML = '<svg viewBox="0 0 64 64" fill="none" stroke="#f3c969" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="6" width="24" height="44" rx="4"/><path d="M29 44h6"/><path d="M50 30a20 20 0 0 1-8 18M42 48l1-6M42 48l-6-1"/></svg><b>請把手機轉成橫向</b><p>3D 盤面跟 Master Duel 一樣以橫向遊玩，<br>牌卡會比較大、看得清楚。</p>';
+  el.innerHTML = '<svg viewBox="0 0 64 64" fill="none" stroke="#f3c969" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="6" width="24" height="44" rx="4"/><path d="M29 44h6"/><path d="M50 30a20 20 0 0 1-8 18M42 48l1-6M42 48l-6-1"/></svg><b>請把手機轉成橫向</b><p>封王決鬥只支援橫向遊玩，<br>轉過來就能繼續。</p>';
   const fs = document.documentElement.requestFullscreen && screen.orientation && screen.orientation.lock;
   if (fs) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = '全螢幕並轉橫向'; b.onclick = async () => { try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch (e) { } }; el.appendChild(b); }
-  const b2 = document.createElement('button'); b2.className = 'btn dark sm'; b2.textContent = '改用 2D 盤面（可直向遊玩）'; b2.onclick = () => { const m = $('#b3dMode'); if (m) m.click(); }; el.appendChild(b2);
+  // 3D 版只能橫向玩：不再提供改用 2D 盤面的選項
   document.body.appendChild(el);
   const upd = () => {
     document.body.classList.toggle('b3dport', innerWidth < innerHeight);
@@ -1660,7 +1660,7 @@ if ($('#b3dMode')) $('#b3dMode').onclick = () => {
   b.onclick = () => { if (!window.B3D || !B3D.themes) return; const ks = Object.keys(B3D.themes), i = ks.indexOf(B3D.theme()); const nx = ks[(i + 1) % ks.length]; if (V && !V.over && !confirm('換 3D 場地會重新載入頁面，目前這局會中斷。確定要換成「' + B3D.themes[nx] + '」嗎？')) return; B3D.setTheme(nx); };
   addEventListener('b3dready', lab); new MutationObserver(lab).observe(document.body, { attributes: true, attributeFilter: ['class'] }); lab();
 })();
-addEventListener('b3dready', () => { try { if (localStorage.getItem('fwduel3d-mode') === 'off') { document.body.classList.remove('b3d'); B3D.on = false; } } catch (e) { } b3dLabel(); });
+addEventListener('b3dready', () => { try { localStorage.removeItem('fwduel3d-mode'); } catch (e) { } document.body.classList.add('b3d'); B3D.on = true; b3dLabel(); { const m = $('#b3dMode'); if (m) m.hidden = true; } });
 $('#bBigFx').onclick = () => { BIGFX = !BIGFX; try { localStorage.setItem('fwduel-bigfx', BIGFX ? 'on' : 'off'); } catch (e) { } bigLabel(); };
 function bigLabel() { $('#bBigFx').textContent = '大型演出：' + (BIGFX ? '開' : '關'); }
 bigLabel();

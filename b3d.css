@@ -140,3 +140,6 @@ body.b3d.t3d-gears #chainSheet .cs-box{background:none!important;border:solid tr
 body.b3d.t3d-gears #chainSheet .cs-ttl{color:#f3dca0}
 body.b3d.t3d-gears #chainSheet .cs-tog{background:url(gg_round.webp) center/100% 100% no-repeat!important;border:0!important;color:#f6d68a}
 body.b3d.t3d-gears #game .btn:not(.ghost):not(.dark),body.b3d.t3d-gears #modal .btn:not(.ghost):not(.dark),body.b3d.t3d-gears #chainSheet .btn:not(.ghost){color:#fff3cf!important;text-shadow:0 1px 2px #000,0 0 8px rgba(0,0,0,.85)!important}
+/* 3D 版只能橫向：任何畫面直拿都蓋上轉向提示；不再提供 2D 盤面開關 */
+body.b3dport #b3dRot{display:flex!important}
+#b3dMode{display:none!important}
