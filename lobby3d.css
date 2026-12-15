@@ -1,7 +1,7 @@
 /* 封王決鬥 3D 版首頁（齒輪城鎮・老機台全面啟動）
    以 iPhone 18 Pro 橫向（約 874 × 402）一頁放完、不捲動為主；更大的螢幕等比放大 */
 #lobby.lob3{
-  --sl:max(14px,env(safe-area-inset-left,0px));--sr:max(14px,env(safe-area-inset-right,0px));
+  --sl:max(14px,var(--sal,env(safe-area-inset-left,0px)));--sr:max(14px,var(--sar,env(safe-area-inset-right,0px)));
   --st:max(8px,env(safe-area-inset-top,0px));--sb:max(8px,env(safe-area-inset-bottom,0px));
   --U:clamp(.75px,min(calc(100dvh / 402),calc(100vw / 874)),2.4px);
   display:block;padding:0;overflow:hidden;height:100dvh;min-height:0;
@@ -67,19 +67,17 @@ body:has(#lobby.lob3.on) #bg{display:none}
 #lobby.lob3 .lbtn:hover{transform:translateX(4px);filter:drop-shadow(0 4px 8px rgba(0,0,0,.6)) brightness(1.12)}
 #lobby.lob3 .lbtn:active{transform:translateX(2px) scale(.98)}
 #lobby.lob3 .lbtn:focus-visible{outline:2px solid #ffe29a;outline-offset:2px}
-#lobby.lob3 .lbtn>span{position:absolute;left:23%;right:20%;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;line-height:1}
+#lobby.lob3 .lbtn>span{position:absolute;left:22%;right:22%;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1}
 #lobby.lob3 .lbtn b{font:900 calc(17 * var(--U))/1.05 "Noto Serif TC",serif;letter-spacing:.14em;text-shadow:0 1px 0 rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.7)}
 #lobby.lob3 .lbtn small{margin-top:calc(3 * var(--U));font:700 calc(6.5 * var(--U))/1 Cinzel,serif;letter-spacing:.2em;opacity:.8}
-#lobby.lob3 .lbtn.solo{background-image:url(lob_btn_solo.webp),linear-gradient(90deg,#b9842e,#f0c66a 50%,#9c6a22)}
-#lobby.lob3 .lbtn.solo b{color:#3a1e05;text-shadow:0 1px 0 rgba(255,236,180,.55)}
-#lobby.lob3 .lbtn.solo small{color:#4a2a08}
-#lobby.lob3 .lbtn.online{background-image:url(lob_btn_online.webp),linear-gradient(90deg,#1d3a3c,#2b5654 50%,#132828)}
-#lobby.lob3 .lbtn.deck{background-image:url(lob_btn_deck.webp),linear-gradient(90deg,#3a1f14,#5a3020 50%,#2a160e)}
-#lobby.lob3 .lbtn.tutor{background-image:url(lob_btn_tutor.webp),linear-gradient(90deg,#26301c,#3c4a2a 50%,#1c2414)}
+#lobby.lob3 .lbtn.solo{background-image:url(lob_btn_solo.webp)}
+#lobby.lob3 .lbtn.online{background-image:url(lob_btn_online.webp)}
+#lobby.lob3 .lbtn.deck{background-image:url(lob_btn_deck.webp)}
+#lobby.lob3 .lbtn.tutor{background-image:url(lob_btn_tutor.webp)}
 #lobby.lob3 #bTutor.fresh::after{content:"";position:absolute;right:12%;top:8%;width:calc(8 * var(--U));height:calc(8 * var(--U));border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff9a8a,#e0261e 60%,#7a0a06);box-shadow:0 0 6px rgba(255,60,40,.9);animation:lfresh 1.4s ease-in-out infinite alternate}
 @keyframes lfresh{to{transform:scale(1.25);box-shadow:0 0 12px rgba(255,60,40,1)}}
 /* 使用牌組列 */
-#lobby.lob3 .deckrow{position:relative;flex:none;display:flex;align-items:center;gap:calc(8 * var(--U));width:calc(250 * var(--U));height:calc(36 * var(--U));margin:calc(4 * var(--U)) 0 0;padding:0 calc(10 * var(--U)) 0 calc(8 * var(--U));border:solid transparent;border-width:0 calc(14 * var(--U)) 0 calc(18 * var(--U));border-image:url(lob_deckbar.webp) 0 120 0 160 fill / 0 calc(14 * var(--U)) 0 calc(18 * var(--U)) stretch;background:linear-gradient(90deg,rgba(14,9,6,.75),rgba(14,9,6,.4));box-sizing:border-box;border-radius:0}
+#lobby.lob3 .deckrow{position:relative;flex:none;display:flex;align-items:center;gap:calc(8 * var(--U));width:calc(250 * var(--U));height:calc(36 * var(--U));margin:calc(4 * var(--U)) 0 0;padding:0 calc(10 * var(--U)) 0 calc(8 * var(--U));border:solid transparent;border-width:0 calc(14 * var(--U)) 0 calc(18 * var(--U));border-image:url(lob_deckbar.webp) 0 120 0 160 fill / 0 calc(14 * var(--U)) 0 calc(18 * var(--U)) stretch;background:none;box-sizing:border-box;border-radius:0}
 #lobby.lob3 .deckrow .ico{flex:none;width:calc(18 * var(--U));height:calc(24 * var(--U));margin-left:calc(-12 * var(--U))}
 #lobby.lob3 .deckrow .dkinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:0}
 #lobby.lob3 .deckrow .dkinfo small{font-size:calc(8.5 * var(--U));color:#d9c393;opacity:.85;line-height:1.2}
@@ -116,3 +114,19 @@ body:has(#lobby.lob3.on) #bg{display:none}
 #lobby.lob3 .lfig.none{display:none}
 #lobby.lob3 .crest{height:calc(128 * var(--U))}
 #lobby.lob3 #bTutor.fresh::after{padding:0;font-size:0;border-radius:50%}
+#lobby.lob3 .deckrow .ico{background:url(lob_crest.webp) center/contain no-repeat;opacity:0}
+#lobby.lob3 .lbtn.solo b{color:#fff0c4}
+/* 名牌、牌組列改用整張底圖（比例已照實際顯示尺寸做） */
+#lobby.lob3 .lprof{width:calc(250 * var(--U));height:calc(44 * var(--U));padding:0 calc(14 * var(--U)) 0 calc(4 * var(--U));background:url(lob_nameplate.webp) center/100% 100% no-repeat;box-sizing:border-box}
+#lobby.lob3 .lprof::before{display:none}
+#lobby.lob3 .lcrest{width:calc(26 * var(--U));height:calc(28 * var(--U));margin-left:calc(1 * var(--U));background:url(lob_crest.webp) center/contain no-repeat}
+#lobby.lob3 .lpinfo{margin-left:calc(6 * var(--U))}
+#lobby.lob3 .deckrow{width:calc(250 * var(--U));height:calc(37 * var(--U));padding:0 calc(10 * var(--U)) 0 calc(36 * var(--U));border:0;border-image:none;background:url(lob_deckbar.webp) center/100% 100% no-repeat}
+#lobby.lob3 .deckrow .ico{display:none}
+#lobby.lob3 .deckrow #deckN{border-right:0;padding-right:calc(14 * var(--U))}
+#lobby.lob3 .deckrow .ldcode{padding-left:calc(13 * var(--U))}
+#lobby.lob3>.ltools:not(#z){top:var(--st);right:var(--sr);left:auto}
+#lobby.lob3 #menuMain::before,#lobby.lob3 #menuMain::after{display:none}
+#lobby.lob3 #menuMain{justify-content:center}
+#lobby.lob3 .crest{height:calc(122 * var(--U))}
+#lobby.lob3 .lmenu{flex:none;justify-content:flex-start;padding:calc(2 * var(--U)) 0 calc(4 * var(--U))}
