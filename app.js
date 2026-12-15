@@ -1565,7 +1565,7 @@ $('#bOppM').onclick = () => oppSet(-.5); $('#bOppP').onclick = () => oppSet(.5);
 oppLabel();
 /* 3D 盤面：重設視角、開關（關掉就回到原本的 2D 盤面） */
 if ($('#b3dView')) $('#b3dView').onclick = () => { $('#gearMenu').hidden = true; if (window.B3D && B3D.resetView) B3D.resetView(); };
-function b3dLabel() { const b = $('#b3dMode'); if (b) b.textContent = '3D 盤面：' + (document.body.classList.contains('b3d') ? '開' : '關'); const v = $('#b3dView'); if (v) v.hidden = !document.body.classList.contains('b3d'); }
+function b3dLabel() { const b = $('#b3dMode'); if (b) b.textContent = '3D 盤面：' + (document.body.classList.contains('b3d') ? '開' : '關'); const v = $('#b3dView'); if (v) v.hidden = true; }
 if ($('#b3dMode')) $('#b3dMode').onclick = () => {
   if (!window.B3D || !B3D.ready) { toast('這台裝置無法開啟 3D 盤面'); return; }
   const on = !document.body.classList.contains('b3d');
@@ -1591,8 +1591,8 @@ if ($('#b3dMode')) $('#b3dMode').onclick = () => {
     // 「通常出勤」提示：放在我方名牌上方，不壓在我方後排
     const nb = $('#nsBadge'), p0 = $('#plate0').getBoundingClientRect();
     if (nb) { if (document.body.classList.contains('b3d') && p0.width) Object.assign(nb.style, { left: Math.round(p0.left + 8) + 'px', right: 'auto', top: 'auto', transform: 'none', translate: 'none', bottom: Math.round(innerHeight - p0.top + 8) + 'px' }); else Object.assign(nb.style, { left: '', right: '', top: '', transform: '', translate: '', bottom: '' }); }
-    // 對手的發話框、發動說明：放在對手手牌下方（右側），不蓋住戰場中央
-    if (pr.width) { const ch = Math.max(40, Math.min(92, pr.height * 1.05, innerHeight * .15)); document.documentElement.style.setProperty('--b3dSayTop', Math.round(pr.bottom + 6 + ch + 8) + 'px'); document.documentElement.style.setProperty('--b3dSayR', Math.max(6, Math.round(innerWidth - pr.right)) + 'px'); }
+    // 對手的發話框、發動說明：放在對手名牌下方（右側），不蓋住戰場中央
+    if (pr.width) { document.documentElement.style.setProperty('--b3dSayTop', Math.round(pr.bottom + 8) + 'px'); document.documentElement.style.setProperty('--b3dSayR', Math.max(6, Math.round(innerWidth - pr.right)) + 'px'); }
   };
   addEventListener('resize', upd); new MutationObserver(upd).observe($('#game'), { attributes: true, attributeFilter: ['class'] });
   new MutationObserver(upd).observe(document.body, { attributes: true, attributeFilter: ['class'] });
