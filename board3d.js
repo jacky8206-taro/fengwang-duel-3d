@@ -30,17 +30,18 @@ const skipping = () => !!gSKIP() || !!gFAST();
 const DB = i => (window.FW && FW.D && i) ? FW.D[i] : null;
 
 /* ---------- 尺寸與牌區 ---------- */
-const CW = .62, CH = .9, CT = .014, BW = 7.6, BD = 11.4, Y0 = CT / 2 + .003;
-const COLX = [-1.9, -.95, 0, .95, 1.9];
-const ROWZ = { mz: 1.15, sz: 2.3 };
+const CW = .62, CH = .9, CT = .014, BW = 8.4, BD = 6.2, Y0 = CT / 2 + .003;
+const COLX = [-2, -1, 0, 1, 2];
+const ROWZ = { mz: 1.05, sz: 2.1 };
+const PX = 3.35;   // 兩側牌堆欄（牌組、休假區、辭退區、額外牌組、場地）
 const SIDE = {
-  deck: [V3(2.85, 0, 2.3), V3(-2.85, 0, -2.3)],
-  gy: [V3(2.85, 0, 1.15), V3(-2.85, 0, -1.15)],
-  rm: [V3(2.85, 0, .2), V3(-2.85, 0, -.2)],
-  ex: [V3(-2.85, 0, 2.3), V3(2.85, 0, -2.3)],
-  fz: [V3(-2.85, 0, 1.15), V3(2.85, 0, -1.15)]
+  deck: [V3(PX, 0, 2.1), V3(-PX, 0, -2.1)],
+  gy: [V3(PX, 0, 1.05), V3(-PX, 0, -1.05)],
+  rm: [V3(PX, 0, .12), V3(-PX, 0, -.12)],
+  ex: [V3(-PX, 0, 2.1), V3(PX, 0, -2.1)],
+  fz: [V3(-PX, 0, 1.05), V3(PX, 0, -1.05)]
 };
-const EMZ = [V3(-.95, 0, 0), V3(.95, 0, 0)];
+const EMZ = [V3(-1, 0, 0), V3(1, 0, 0)];
 const zonePos = (s, zt, i) => s === 0 ? V3(COLX[i], Y0, ROWZ[zt]) : V3(COLX[4 - i], Y0, -ROWZ[zt]);
 const qFlat = Q(-PI / 2, 0, 0), qDown = Q(PI / 2, 0, 0), qYaw = Q(0, PI, 0), qDef = Q(0, PI / 2, 0);
 function qZone(s, fu, def, wide) {
@@ -82,18 +83,18 @@ function makeTextures() {
     for (let k = 0; k < 18; k++) { const a = k / 18 * PI * 2; c.save(); c.rotate(a); c.translate(0, -190); c.fillText(G[k % G.length], 0, 0); c.restore(); }
     for (let k = 0; k < 6; k++) { const a = k / 6 * PI * 2; c.beginPath(); c.arc(Math.cos(a) * 110, Math.sin(a) * 110, 12, 0, PI * 2); c.stroke(); }
   });
-  const S = 1024 / BW;
-  zoneTex = canvasTex(1024, 1536, c => {
+  const S = 1536 / BW;
+  zoneTex = canvasTex(1536, Math.round(BD * S), c => {
     const rr = (x, z, col, fill, label, flip, wide) => {
-      let w = CW * 1.14 * S, h = CH * 1.1 * S; if (wide) [w, h] = [CH * 1.1 * S, CW * 1.14 * S];
+      let w = CW * 1.12 * S, h = CH * 1.06 * S; if (wide) [w, h] = [CH * 1.06 * S, CW * 1.12 * S];
       const cx = (x + BW / 2) * S, cy = (z + BD / 2) * S;
       c.save(); c.shadowColor = col; c.shadowBlur = 18; c.strokeStyle = col; c.lineWidth = 3; c.fillStyle = fill;
       c.beginPath(); c.roundRect(cx - w / 2, cy - h / 2, w, h, 10); c.fill(); c.stroke(); c.restore();
       c.save(); c.strokeStyle = 'rgba(255,240,200,.35)'; c.lineWidth = 1; c.beginPath(); c.roundRect(cx - w / 2 + 6, cy - h / 2 + 6, w - 12, h - 12, 6); c.stroke(); c.restore();
       if (label) {
         c.save(); c.translate(cx, cy); if (flip) c.rotate(PI); c.fillStyle = 'rgba(255,236,200,.8)';
-        c.font = '700 21px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        const ls = label.split('\n'); ls.forEach((t, k) => c.fillText(t, 0, (k - (ls.length - 1) / 2) * 26)); c.restore();
+        c.font = '700 27px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        const ls = label.split('\n'); ls.forEach((t, k) => c.fillText(t, 0, (k - (ls.length - 1) / 2) * 33)); c.restore();
       }
     };
     const MON = ['rgba(255,190,90,.95)', 'rgba(40,8,6,.35)'], ST = ['rgba(110,240,200,.85)', 'rgba(4,30,26,.35)'], PILE = ['rgba(255,220,160,.7)', 'rgba(20,6,10,.45)'], EX = ['rgba(200,140,255,.9)', 'rgba(26,8,40,.4)'], RMC = ['rgba(150,170,255,.8)', 'rgba(10,12,40,.45)'];
@@ -395,20 +396,39 @@ function updateHand(dt) {
     m.position.lerp(h.pos, k); m.quaternion.slerp(h.quat, k); m.scale.setScalar(m.scale.x + (h.s - m.scale.x) * k);
   }
 }
-/* 對手手牌：放在決鬥盤遠端，背面朝我方、微微立起 */
+/* 對手手牌：放在對手名牌下方的空地（跟我方手牌一樣是螢幕上的圖層），背面朝我、縮小排成一排 */
+function oppHandRect(nFix) {
+  const pl = $('#plate1'); const r = pl && pl.getBoundingClientRect();
+  const n = nFix || Math.max(1, ohand[1].length);
+  if (!r || !r.width) return { cx: innerWidth - 120, top: 70, ch: 56, sp: 20, n };
+  let ch = Math.max(40, Math.min(92, r.height * 1.05, innerHeight * .15));
+  const pb = $('#phaseBtn'), m = pb && pb.getBoundingClientRect();
+  if (m && m.width && m.top > r.bottom && m.left < r.right && m.right > r.left) ch = Math.max(36, Math.min(ch, m.top - r.bottom - 14));
+  const cw = ch * .69, sp = n > 1 ? Math.min(cw * .62, (r.width - 8 - cw) / (n - 1)) : 0;
+  const w = cw + sp * (n - 1), right = r.right - 6;
+  return { cx: right - w / 2, top: r.bottom + 6, ch, cw, sp, n, left: right - w, right, bottom: r.bottom + 6 + ch };
+}
 function layoutOppHand() {
-  const n = ohand[1].length;
+  const n = ohand[1].length; if (!n || !camera) return;
+  const b = oppHandRect();
+  const a = screenToLocal(0, 0), c = screenToLocal(0, 100), pxPerUnit = 100 / a.distanceTo(c);
+  const sc = b.ch / pxPerUnit / CH;
   ohand[1].forEach((m, k) => {
-    const off = k - (n - 1) / 2, sp = Math.min(.5, 3.6 / Math.max(1, n));
-    m.userData.home = { pos: V3(off * sp, .25, -3.95 + Math.abs(off) * .04), quat: Q(0, off * .05, 0).multiply(Q(PI / 2 + .45, 0, 0)), s: 1 };
+    const off = k - (n - 1) / 2;
+    const p = screenToLocal(b.cx + off * b.sp, b.top + b.ch / 2 + Math.abs(off) * 1.5); p.z += k * .01;
+    m.userData.home = { pos: p, quat: Q(0, PI, off * .03), s: sc, hud: true };
   });
+}
+/* 對手手牌的目標位置換算成場景座標（從場上飛回手牌時用） */
+function oppHomeWorld(m) {
+  const h = m.userData.home; handRoot.position.copy(camera.position); handRoot.quaternion.copy(camera.quaternion); handRoot.updateMatrixWorld();
+  return { pos: handRoot.localToWorld(h.pos.clone()), quat: handRoot.quaternion.clone().multiply(h.quat), scale: h.s };
 }
 function updateOppHand(dt, t) {
   const k = 1 - Math.exp(-dt * 10);
   ohand[1].forEach((m, i) => {
-    const h = m.userData.home; if (!h || m.userData.anim) return;
-    const pos = h.pos.clone(); pos.y += Math.sin(t * 1.4 + i) * .015;
-    m.position.lerp(pos, k); m.quaternion.slerp(h.quat, k);
+    const h = m.userData.home; if (!h || m.userData.anim || m.parent !== handRoot) return;
+    m.position.lerp(h.pos, k); m.quaternion.slerp(h.quat, k); m.scale.setScalar(m.scale.x + (h.s - m.scale.x) * k);
   });
 }
 
@@ -486,8 +506,9 @@ async function drawAnim(m, s) {
     await moveTo(m, { pos: front, quat: camera.quaternion.clone() }, .45 * T, E.io, .6);
     toHand(m);
   } else {
-    const home = m.userData.home;
-    await moveTo(m, { pos: home ? home.pos : V3(0, .25, -3.95), quat: home ? home.quat : qDown }, .4 * T, E.io, .5);
+    layoutOppHand(); const w = oppHomeWorld(m);
+    await moveTo(m, w, .4 * T, E.io, .5);
+    toHand(m);
   }
   m.userData.anim = false;
 }
@@ -505,9 +526,8 @@ async function toOppHandAnim(m) {
   const T = SPDT(); toScene(m); m.userData.anim = true;
   setFace(m, 0, 1);
   ohand[1].push(m); layoutOppHand();
-  const h = m.userData.home;
-  await moveTo(m, { pos: h.pos, quat: h.quat, scale: 1 }, .45 * T, E.io, .6);
-  m.userData.anim = false;
+  await moveTo(m, oppHomeWorld(m), .45 * T, E.io, .6);
+  toHand(m); m.userData.anim = false;
 }
 async function slideAnim(m, o) {
   const t = slotTransform(o), T = SPDT(); toScene(m); m.userData.anim = true;
@@ -550,6 +570,7 @@ function spawnAt(src, s, i) {
 }
 function sync(view, opt = {}) {
   if (!B.ready || !view) return Promise.resolve();
+  if (firstSync) resize();
   const { T, cnt } = readView(view, opt.pre);
   const before = cur ? cur.map(c => ({ deck: c.deck, gy: c.gy.slice(), rm: c.rm.slice(), anon: c.anon })) : cnt.map(() => ({ deck: 0, gy: [], rm: [], anon: 0 }));
   if (firstSync) { for (let s = 0; s < 2; s++) { before[s].gy = cnt[s].gy.slice(); before[s].rm = cnt[s].rm.slice(); } }
@@ -603,7 +624,7 @@ function sync(view, opt = {}) {
   for (let s = 0; s < 2; s++) {
     while (ohand[s].length < cnt[s].anon) {
       const m = makeCardMesh(0, s); m.userData.anon = true; ohand[s].push(m);
-      if (s === 1) { layoutOppHand(); if (firstSync || opt.instant || !(before[s].deck > cnt[s].deck)) { m.position.copy(m.userData.home.pos); m.quaternion.copy(m.userData.home.quat); scene.add(m); } else { before[s].deck--; const k = drawN[s]++; m.visible = false; scene.add(m); anims.push(wait(k * .12 * SPDT()).then(() => { m.visible = true; return drawAnim(m, 1); })); } }
+      if (s === 1) { layoutOppHand(); if (firstSync || opt.instant || !(before[s].deck > cnt[s].deck)) { m.position.copy(m.userData.home.pos); m.quaternion.copy(m.userData.home.quat); m.scale.setScalar(m.userData.home.s); handRoot.add(m); } else { before[s].deck--; const k = drawN[s]++; m.visible = false; scene.add(m); anims.push(wait(k * .12 * SPDT()).then(() => { m.visible = true; return drawAnim(m, 1); })); } }
       else { toHand(m); }
     }
   }
@@ -779,7 +800,7 @@ async function boom(u) {
 async function declare(a, b) {
   const o = cards.get(a); if (!o || skipping()) return;
   const m = o.m, T = SPDT();
-  const tp = b && cards.get(b) ? cards.get(b).m.position.clone() : V3(0, .6, o.s === 0 ? -3.6 : 3.6);
+  const tp = b && cards.get(b) ? cards.get(b).m.position.clone() : V3(0, .6, o.s === 0 ? -2.9 : 2.9);
   const A0 = slotTransform(o).pos, dir = tp.clone().sub(A0).setY(0).normalize(), yaw = Math.atan2(-dir.x, -dir.z);
   m.userData.anim = true;
   await moveTo(m, { pos: A0.clone().add(V3(0, .75, 0)).addScaledVector(dir, -.35), quat: Q(0, yaw, 0).multiply(Q(-1.15, 0, 0)) }, .3 * T, E.out);
@@ -790,7 +811,7 @@ async function clash(a, b, opt = {}) {
   const o = cards.get(a); if (!o) return;
   const m = o.m, T = SPDT();
   const tgt = b && cards.get(b);
-  const tp = tgt ? tgt.m.position.clone() : V3(0, .6, o.s === 0 ? -3.6 : 3.6);
+  const tp = tgt ? tgt.m.position.clone() : V3(0, .6, o.s === 0 ? -2.9 : 2.9);
   const A0 = slotTransform(o), dir = tp.clone().sub(A0.pos).setY(0).normalize(), yaw = Math.atan2(-dir.x, -dir.z);
   m.userData.anim = true;
   if (!skipping()) {
@@ -844,43 +865,60 @@ function aceBanner(a, b) {
 /* ---------- 相機 ---------- */
 let homeT = V3(), homeP = V3(), camLock = false;
 function arenaRect() { const r = $('#arena').getBoundingClientRect(); return r.width > 40 && r.height > 40 ? r : { left: 0, top: 0, width: innerWidth, height: innerHeight }; }
+/* 取景：整個畫面都是決鬥區，避開名牌、階段徽章、按鈕、卡片資訊欄和手牌，
+   學 Master Duel 把盤面往左右攤滿，盡量放大牌卡 */
+function hudObstacles() {
+  const out = [];
+  const add = (sel, pad = 6) => { const el = document.querySelector(sel); if (!el || el.hidden) return; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || getComputedStyle(el).display === 'none') return; out.push({ l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad }); };
+  ['#plate0', '#plate1', '#phaseBtn', '#gear', '#rbtns', '#bEmote', '#status'].forEach(k => add(k));
+  const oh = oppHandRect(9); if (oh.left != null) out.push({ l: oh.left - 6, t: oh.top - 4, r: oh.right + 6, b: oh.bottom + 4 });
+  return out;
+}
 function fit() {
-  const W = innerWidth, H = innerHeight, ar = arenaRect();
-  const a = ar.width / ar.height, portrait = a < .85;
-  camera.aspect = a; camera.clearViewOffset();
-  // 依畫面比例試幾組俯角與視角，挑能把決鬥盤放得最大、又不超出決鬥區的那組（直式手機不會再上下留白）
-  const polars = portrait ? [.5, .6, .7, .8, .9] : [.5, .58, .66];
-  const fovs = portrait ? [42, 48, 54] : [36, 40, 44];
-  const pts = [[3.2, 2.8], [-3.2, 2.8], [3.2, -2.8], [-3.2, -2.8]];
+  const W = innerWidth, H = innerHeight;
+  camera.aspect = W / H; camera.clearViewOffset();
+  const ins = document.querySelector('#inspect'), ir = ins && getComputedStyle(ins).display !== 'none' ? ins.getBoundingClientRect() : null;
+  const L = ir && ir.width > 20 ? ir.right + 8 : 6, Rt = W - 6, T = 4;
+  const hb = handBand(), Bt = H - hb.hh * hb.hv * .5;   // 我方手牌可以稍微壓在盤面近端上，跟 Master Duel 一樣
+  const obs = hudObstacles();
+  const X = PX + CW / 2 + .12, Z = ROWZ.sz + CH / 2 + .1;
+  const pts = [];
+  for (let k = 0; k <= 8; k++) { const u = -X + 2 * X * k / 8, v = -Z + 2 * Z * k / 8; pts.push([u, -Z], [u, Z], [-X, v], [X, v]); }
+  const pr = V3();
+  const okAt = () => {
+    for (const [x, z] of pts) {
+      pr.set(x, 0, z).project(camera);
+      const px = (pr.x + 1) / 2 * W, py = (1 - pr.y) / 2 * H;
+      if (px < L || px > Rt || py < T || py > Bt) return false;
+      for (const o of obs) if (px > o.l && px < o.r && py > o.t && py < o.b) return false;
+    }
+    return true;
+  };
+  const place = (fov, polar, tx, tz, d) => { const t = V3(tx, 0, tz); camera.position.copy(t).add(V3(0, Math.cos(polar) * d, Math.sin(polar) * d)); camera.lookAt(t); camera.updateMatrixWorld(); };
+  const cardPx = (x, z) => { const a = V3(x, 0, z - CH / 2).project(camera), b = V3(x, 0, z + CH / 2).project(camera); return Math.abs(a.y - b.y) / 2 * H; };
   let best = null;
-  for (const fov of fovs) {
+  for (const fov of [30, 35, 40, 46]) {
     camera.fov = fov; camera.updateProjectionMatrix();
-    for (const polar of polars) {
-      for (let tz = -.6; tz <= 1.8; tz += .2) {
-        let lo = 3, hi = 40;
-        const ok = d => {
-          const t = V3(0, 0, tz); camera.position.copy(t).add(V3(0, Math.cos(polar) * d, Math.sin(polar) * d)); camera.lookAt(t); camera.updateMatrixWorld();
-          for (const [x, z] of pts) { const v = V3(x, 0, z).project(camera); if (Math.abs(v.x) > .97 || Math.abs(v.y) > .95) return false; }
-          return V3(0, .3, -4.05).project(camera).y <= 1.02;
-        };
-        if (!ok(hi)) continue;
-        for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; }
-        ok(hi);
-        const yn = V3(0, 0, 2.8).project(camera).y, yf = V3(0, 0, -2.8).project(camera).y;
-        const xn = V3(3.2, 0, 2.8).project(camera).x, xf = V3(3.2, 0, -2.8).project(camera).x;
-        // 分數：佔用的面積（上下跨度 × 平均寬度），偏離中央扣分，透視過強扣分
-        const score = (yf - yn) * (xn + xf) - Math.abs((yf + yn) / 2) * .6 - Math.max(0, xn / xf - 1.6) * .5;
-        if (!best || score > best.score) best = { score, d: hi, tz, polar, fov };
+    for (const polar of [.36, .44, .52, .6]) {
+      for (let tx = -.9; tx <= .91; tx += .3) {
+        for (let tz = -.4; tz <= 1.21; tz += .2) {
+          let lo = 2, hi = 60;
+          place(fov, polar, tx, tz, hi); if (!okAt()) continue;
+          for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; place(fov, polar, tx, tz, m); if (okAt()) hi = m; else lo = m; }
+          place(fov, polar, tx, tz, hi);
+          // 分數：對手後排的牌有多大（最難看清楚的位置）為主，加上我方前排；太平的俯角稍微扣分，保留立體感
+          const far = cardPx(0, -ROWZ.sz), near = cardPx(0, ROWZ.mz);
+          const score = far * 1.6 + near - (polar < .4 ? 4 : 0) - Math.abs(tx) * 2;
+          if (!best || score > best.score) best = { score, d: hi, tx, tz, polar, fov };
+        }
       }
     }
   }
-  if (!best) best = { d: 12, tz: .5, polar: .6, fov: 40 };
+  if (!best) best = { d: 12, tx: 0, tz: .4, polar: .5, fov: 40 };
   camera.fov = best.fov; camera.updateProjectionMatrix();
-  homeT = V3(0, 0, best.tz); homeP = homeT.clone().add(V3(0, Math.cos(best.polar) * best.d, Math.sin(best.polar) * best.d));
+  homeT = V3(best.tx, 0, best.tz); homeP = homeT.clone().add(V3(0, Math.cos(best.polar) * best.d, Math.sin(best.polar) * best.d));
   controls.minDistance = best.d * .5; controls.maxDistance = best.d * 1.3;
-  // 讓「決鬥區」對準 #arena 的範圍，畫布本身鋪滿整個畫面
-  camera.setViewOffset(ar.width, ar.height, -ar.left, -ar.top, W, H);
-  camera.updateProjectionMatrix();
+  B._fit = best;
 }
 async function camTo(t, p, d) { const t0 = controls.target.clone(), p0 = camera.position.clone(); await tween(d, k => { controls.target.lerpVectors(t0, t, k); camera.position.lerpVectors(p0, p, k); camera.lookAt(controls.target); }, E.io); }
 function resetView() { fit(); camera.position.copy(homeP); controls.target.copy(homeT); camera.lookAt(homeT); controls.update(); }
@@ -988,7 +1026,7 @@ function frame(now) {
   if (!on || document.hidden) return;
   // 動畫用實際經過時間，裝置變慢時也跟 app.js 的節奏對得上
   runTweens(real); updateParticles(dt); updateDebris(dt); updateHand(dt); updateOppHand(dt, T0);
-  holoMat.uniforms.t.value = T0;
+  holoMat.uniforms.t.value = T0; if (lavaMat) lavaMat.uniforms.t.value = T0; embers(dt);
   const pulse = .65 + .35 * Math.sin(T0 * 6);
   for (const o of cards.values()) { const gl = o.m.userData.glow; if (gl.visible) gl.material.opacity = (gl.userData.a || .4) * pulse; }
   for (const z of zoneGlows) z.material.opacity = (z.userData.a || .5) * pulse;
@@ -1001,6 +1039,73 @@ function frame(now) {
   camera.position.x -= sx; camera.position.y -= sy;
 }
 
+/* ---------- 場景：熔岩黑曜 ---------- */
+let lavaMat;
+function buildArena() {
+  const boardTex = texURL('b3d_board.jpg');
+  // 階梯基座：黑曜石盤面 → 古金邊 → 鍛鐵 → 玄武岩台座
+  const steps = [[BW + .14, BD + .14, .22, 0x120c12, .55, .3, 0], [BW + .34, BD + .34, .08, 0xb0782c, .9, .28, .22], [BW + .6, BD + .6, .3, 0x1a1214, .7, .35, .3], [BW + 1.6, BD + 1.6, 1.6, 0x0d0a0d, .2, .85, .38]];
+  for (const [w, d, h, col, met, rough, y] of steps) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: col, metalness: met, roughness: rough }));
+    m.position.y = -y - h / 2; m.receiveShadow = true; m.castShadow = false; scene.add(m);
+  }
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(BW, BD), new THREE.MeshStandardMaterial({ map: boardTex, emissiveMap: boardTex, emissive: 0xffffff, emissiveIntensity: .35, roughness: .32, metalness: .35 }));
+  board.rotation.x = -PI / 2; board.position.y = .001; board.receiveShadow = true; scene.add(board);
+  const zones = new THREE.Mesh(new THREE.PlaneGeometry(BW, BD), new THREE.MeshBasicMaterial({ map: zoneTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .55 }));
+  zones.rotation.x = -PI / 2; zones.position.y = .004; scene.add(zones);
+  // 熔岩海：會流動的發光岩漿，遠處淡進天空的地平線顏色
+  lavaMat = new THREE.ShaderMaterial({
+    uniforms: { t: { value: 0 }, oct: { value: 5 } },
+    vertexShader: 'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+    fragmentShader: `uniform float t;uniform int oct;varying vec3 vW;
+      float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float n(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),u.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),u.x),u.y);}
+      float fbm(vec2 p){float v=0.,a=.5;for(int k=0;k<6;k++){if(k>=oct)break;v+=a*n(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return v;}
+      void main(){vec2 p=vW.xz*.32;float d=length(vW.xz);
+        vec2 q=vec2(fbm(p+vec2(0.,t*.05)),fbm(p+vec2(5.2,1.3)-t*.04));
+        float f=fbm(p+2.2*q+vec2(t*.03,-t*.02));
+        float crust=smoothstep(.36,.56,f);
+        vec3 hot=mix(vec3(2.2,.75,.12),vec3(1.1,.16,.02),smoothstep(.2,.45,f));
+        vec3 c=mix(hot,vec3(.035,.02,.025),crust);
+        c+=vec3(1.4,.35,.05)*pow(1.-abs(crust-.5)*2.,6.)*.5;
+        float far=smoothstep(18.,90.,d);
+        c=mix(c,vec3(.55,.12,.04),far*.85);
+        gl_FragColor=vec4(c,1.);}`
+  });
+  const lava = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), lavaMat);
+  lava.rotation.x = -PI / 2; lava.position.y = -1.35; scene.add(lava);
+  // 玄武岩柱群：圍在決鬥盤四周，對手那一側較密
+  const geo = new THREE.CylinderGeometry(1, 1.08, 1, 6, 1); geo.translate(0, .5, 0);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x1a1318, roughness: .78, metalness: .15, flatShading: true });
+  const N = 240, inst = new THREE.InstancedMesh(geo, mat, N), M = new THREE.Matrix4(), rng = mulberry(9);
+  let k = 0;
+  while (k < N) {
+    const a = rng() * PI * 2, d = 5.6 + Math.pow(rng(), 1.4) * 22, x = Math.cos(a) * d * 1.25, z = Math.sin(a) * d;
+    if (Math.abs(x) < BW / 2 + 1.1 && Math.abs(z) < BD / 2 + 1.1) continue;
+    if (z > 7 && Math.abs(x) < 6 && rng() < .7) continue;   // 我方鏡頭前少放，免得擋住
+    const r = .16 + rng() * .34, top = -1.25 + rng() * rng() * (.9 + Math.min(1.6, (d - 6) * .1)) + (z < -2 ? .4 : 0);
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((rng() - .5) * .12, rng() * PI, (rng() - .5) * .12));
+    M.compose(V3(x, -1.6, z), q, V3(r, top + 1.6, r)); inst.setMatrixAt(k++, M);
+  }
+  inst.receiveShadow = true; scene.add(inst);
+  // 遠景：Blender 算的 360 度全景
+  const sky = texURL('b3d_sky.jpg'); sky.mapping = THREE.EquirectangularReflectionMapping;
+  scene.background = sky; scene.backgroundRotation.set(0, SKYROT, 0); scene.backgroundIntensity = 1;
+  scene.fog = null;
+  // 熔岩照上來的暖光
+  const lavaLight = new THREE.HemisphereLight(0x553044, 0xff5a18, .55); scene.add(lavaLight);
+}
+const SKYROT = -PI / 2;
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let emberT = 0;
+function embers(dt) {
+  emberT += dt * (quality === 'high' ? 10 : 4);
+  while (emberT > 1) {
+    emberT -= 1;
+    const a = Math.random() * PI * 2, d = 5 + Math.random() * 10;
+    emit(V3(Math.cos(a) * d, -1.2, Math.sin(a) * d), V3(R(-.15, .15), R(.5, 1.3), R(-.15, .15)), Math.random() < .3 ? COL.gold : COL.fire, R(.04, .08), R(2.5, 4.5), -.05, .3);
+  }
+}
 /* ---------- 初始化 ---------- */
 function resize() {
   if (!renderer) return;
@@ -1019,7 +1124,7 @@ function setQuality(q) {
   quality = q === 'std' ? 'std' : 'high';
   const hi = quality === 'high';
   renderer.setPixelRatio(hi ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.25));
-  sun.castShadow = hi; bloom.enabled = hi; pScale = hi ? 1 : .55;
+  sun.castShadow = hi; bloom.enabled = hi; pScale = hi ? 1 : .55; if (lavaMat) lavaMat.uniforms.oct.value = hi ? 5 : 3;
   resize();
 }
 function init() {
@@ -1030,7 +1135,7 @@ function init() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   loader = new THREE.TextureLoader();
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(40, 1, .1, 100); scene.add(camera);
+  camera = new THREE.PerspectiveCamera(40, 1, .1, 320); scene.add(camera);
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .45;
   hemi = new THREE.HemisphereLight(0xffe6c4, 0x2a0f1c, 1.05); scene.add(hemi);
@@ -1058,16 +1163,8 @@ function init() {
     vertexShader: 'varying vec2 vUv;varying float vA;void main(){vUv=uv;vec4 mv=modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*vec3(0.,0.,1.));vA=dot(n,normalize(-mv.xyz));gl_Position=projectionMatrix*mv;}',
     fragmentShader: 'uniform float t,o;varying vec2 vUv;varying float vA;void main(){float b=vUv.x*1.3+vUv.y*.9+vA*2.2+t*.22;vec3 c=.5+.5*cos(6.2831*(b+vec3(0.,.33,.67)));float s=pow(.5+.5*sin((vUv.x+vUv.y)*8.-t*1.7),10.);float m=smoothstep(.08,.14,vUv.x)*smoothstep(.92,.86,vUv.x)*smoothstep(.27,.33,vUv.y)*smoothstep(.9,.85,vUv.y);gl_FragColor=vec4(c*(.08+.12*m+.7*s)*o,1.);}'
   });
-  // 決鬥盤與背景
-  const base = new THREE.Mesh(new THREE.BoxGeometry(BW + .14, .22, BD + .14), new THREE.MeshStandardMaterial({ color: 0x3a1a0e, metalness: .7, roughness: .35 }));
-  base.position.y = -.11; base.receiveShadow = true; scene.add(base);
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(BW, BD), new THREE.MeshStandardMaterial({ map: texURL('b3d_board.jpg'), roughness: .72, metalness: .12 }));
-  board.rotation.x = -PI / 2; board.position.y = .001; board.receiveShadow = true; scene.add(board);
-  const zones = new THREE.Mesh(new THREE.PlaneGeometry(BW, BD), new THREE.MeshBasicMaterial({ map: zoneTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .9 }));
-  zones.rotation.x = -PI / 2; zones.position.y = .004; scene.add(zones);
-  const bg = texURL('b3d_bg.jpg'); scene.background = bg;
-  const cover = () => { const ia = 1.5, ca = innerWidth / innerHeight; bg.repeat.set(1, 1); bg.offset.set(0, 0); if (ca < ia) { bg.repeat.x = ca / ia; bg.offset.x = (1 - bg.repeat.x) / 2; } else { bg.repeat.y = ia / ca; bg.offset.y = (1 - bg.repeat.y) / 2; } };
-  cover(); addEventListener('resize', cover);
+  // 決鬥盤與場景（熔岩黑曜主題）：盤面與遠景由 Blender 算圖，近景的熔岩海、基座、玄武岩柱即時繪製
+  buildArena();
   // 疊在 3D 上的演出元素
   vigEl = document.createElement('div'); vigEl.id = 'b3dVig'; game.appendChild(vigEl);
   flashEl = document.createElement('div'); flashEl.id = 'b3dFlash'; game.appendChild(flashEl);

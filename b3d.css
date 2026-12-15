@@ -13,9 +13,20 @@ body.b3d #h0 *,body.b3d #h1 *,body.b3d #plane *{pointer-events:none!important}
 #b3dBanner.show{animation:b3dBn 2.2s ease-out forwards}
 @keyframes b3dBn{0%{opacity:0;transform:scaleY(.2) translateX(-12%)}12%{opacity:1;transform:scaleY(1) translateX(0)}80%{opacity:1;transform:translateX(2%)}100%{opacity:0;transform:translateX(10%)}}
 @media (prefers-reduced-motion:reduce){#b3dBanner.show{animation:none;opacity:0}}
-#b3dCap{position:fixed;left:50%;bottom:calc(var(--hh,140px)*.75 + 12px);transform:translateX(-50%);z-index:58;width:min(560px,92vw);padding:10px 14px 8px;border-radius:12px;background:rgba(20,8,24,.9);border:1px solid rgba(243,201,105,.6);box-shadow:0 10px 30px rgba(0,0,0,.6);color:#fff4dd;pointer-events:none;animation:b3dCapIn .25s ease-out}
+#b3dCap{position:fixed;top:var(--b3dSayTop,80px);right:var(--b3dSayR,10px);z-index:58;width:clamp(240px,36vw,400px);padding:10px 14px 8px;border-radius:12px;background:rgba(20,8,24,.92);border:1px solid rgba(243,201,105,.6);box-shadow:0 10px 30px rgba(0,0,0,.6);color:#fff4dd;pointer-events:none;animation:b3dCapIn .25s ease-out}
 #b3dCap b{display:block;font-size:17px;color:#ffe29a}
-#b3dCap span{display:block;margin-top:4px;font-size:14px;line-height:1.55;white-space:pre-line;max-height:30vh;overflow:hidden}
+#b3dCap span{display:block;margin-top:4px;font-size:14px;line-height:1.55;white-space:pre-line;max-height:40vh;overflow:hidden}
 #b3dCap i{display:block;margin-top:4px;font-size:12px;font-style:normal;opacity:.6;text-align:right}
 #b3dCap.out{opacity:0;transition:opacity .2s}
-@keyframes b3dCapIn{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes b3dCapIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+@media (max-height:500px){#b3dCap{width:clamp(220px,33vw,330px);padding:7px 11px 6px}#b3dCap b{font-size:15px}#b3dCap span{font-size:12.5px;line-height:1.45;max-height:46vh}}
+/* 3D 版只支援橫向：直拿時請玩家轉成橫向 */
+#b3dRot{position:fixed;inset:0;z-index:300;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:radial-gradient(ellipse at 50% 40%,#2a0d12,#07030a 75%);color:#ffe9b3}
+#b3dRot svg{width:88px;height:88px;animation:b3dRotA 2.4s ease-in-out infinite}
+#b3dRot b{font-size:20px;letter-spacing:.08em}
+#b3dRot p{margin:0;font-size:14px;color:#f3d9a8;opacity:.85;line-height:1.6}
+#b3dRot button{margin-top:6px}
+@keyframes b3dRotA{0%,25%{transform:rotate(0)}55%,85%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+body.b3d.b3dport #game.on~#b3dRot,body.b3d.b3dport #b3dRot.ingame{display:flex}
+body.b3d #oppSay{top:var(--b3dSayTop,110px);bottom:auto;left:auto;right:var(--b3dSayR,10px);translate:none;max-width:min(380px,40vw)}
+body.b3d #oppSay::before{display:none}

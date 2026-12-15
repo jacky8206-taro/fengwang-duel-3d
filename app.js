@@ -997,12 +997,14 @@ async function fastSummonFly(e, nextView, T) {
   await wait(Math.round(60 * Math.min(1.1, T)));
   return true;
 }
-/* 3D 模式：對手發動時，在畫面下方簡單顯示卡名與效果，點一下或時間到就繼續 */
+/* 3D 模式：對手發動時，卡名與效果顯示在對手名牌下方（不擋戰場中央），左側卡片資訊欄同步顯示這張卡；點一下或時間到就繼續 */
 async function b3dCaption(i, dur) {
   const d = D[i] || {}; if (!d.name) { await wait(700); return; }
   const el = document.createElement('div'); el.id = 'b3dCap';
   el.innerHTML = '<b></b><span></span><i>點一下畫面繼續</i>';
   el.querySelector('b').textContent = d.name; el.querySelector('span').textContent = TXT[i] || '';
+  const pr = $('#plate1').getBoundingClientRect();
+    try { if (!narrow()) inspect({ i }); } catch (e) { }
   document.body.appendChild(el);
   let done; const tap = new Promise(r => { done = r; }); const h = () => done();
   setTimeout(() => addEventListener('pointerdown', h, { once: true }), 400);
@@ -1567,6 +1569,31 @@ if ($('#b3dMode')) $('#b3dMode').onclick = () => {
   try { localStorage.setItem('fwduel3d-mode', on ? 'on' : 'off'); } catch (e) { }
   B3D.reset(); b3dLabel(); relayoutSoon(); render();
 };
+/* 3D 版只支援橫向：直拿手機時蓋上提示，可以改用 2D 盤面或全螢幕轉橫向 */
+(function b3dRotate() {
+  const el = document.createElement('div'); el.id = 'b3dRot';
+  el.innerHTML = '<svg viewBox="0 0 64 64" fill="none" stroke="#f3c969" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="6" width="24" height="44" rx="4"/><path d="M29 44h6"/><path d="M50 30a20 20 0 0 1-8 18M42 48l1-6M42 48l-6-1"/></svg><b>請把手機轉成橫向</b><p>3D 盤面跟 Master Duel 一樣以橫向遊玩，<br>牌卡會比較大、看得清楚。</p>';
+  const fs = document.documentElement.requestFullscreen && screen.orientation && screen.orientation.lock;
+  if (fs) { const b = document.createElement('button'); b.className = 'btn'; b.textContent = '全螢幕並轉橫向'; b.onclick = async () => { try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch (e) { } }; el.appendChild(b); }
+  const b2 = document.createElement('button'); b2.className = 'btn dark sm'; b2.textContent = '改用 2D 盤面（可直向遊玩）'; b2.onclick = () => { const m = $('#b3dMode'); if (m) m.click(); }; el.appendChild(b2);
+  document.body.appendChild(el);
+  const upd = () => {
+    document.body.classList.toggle('b3dport', innerWidth < innerHeight);
+    el.classList.toggle('ingame', $('#game').classList.contains('on'));
+    // 「對手行動中…」等狀態文字：放在對手名牌左邊，不壓在戰場中央
+    const st = $('#status'), pr = $('#plate1').getBoundingClientRect();
+    if (document.body.classList.contains('b3d') && pr.width) Object.assign(st.style, { left: 'auto', bottom: 'auto', transform: 'none', right: Math.round(innerWidth - pr.left + 8) + 'px', top: Math.round(pr.top + pr.height / 2 - 12) + 'px', maxWidth: Math.round(Math.max(150, pr.left - 8 - (innerWidth / 2 + 90))) + 'px', whiteSpace: 'normal', lineHeight: '1.35', textAlign: 'right' });
+    else Object.assign(st.style, { left: '', bottom: '', transform: '', right: '', top: '', maxWidth: '', whiteSpace: '', lineHeight: '', textAlign: '' });
+    // 「通常出勤」提示：放在我方名牌上方，不壓在我方後排
+    const nb = $('#nsBadge'), p0 = $('#plate0').getBoundingClientRect();
+    if (nb) { if (document.body.classList.contains('b3d') && p0.width) Object.assign(nb.style, { left: Math.round(p0.left + 8) + 'px', right: 'auto', top: 'auto', transform: 'none', translate: 'none', bottom: Math.round(innerHeight - p0.top + 8) + 'px' }); else Object.assign(nb.style, { left: '', right: '', top: '', transform: '', translate: '', bottom: '' }); }
+    // 對手的發話框、發動說明：放在對手手牌下方（右側），不蓋住戰場
+    if (pr.width) { const ch = Math.max(40, Math.min(92, pr.height * 1.05, innerHeight * .15)); document.documentElement.style.setProperty('--b3dSayTop', Math.round(pr.bottom + 6 + ch + 8) + 'px'); document.documentElement.style.setProperty('--b3dSayR', Math.max(6, Math.round(innerWidth - pr.right)) + 'px'); }
+  };
+  addEventListener('resize', upd); new MutationObserver(upd).observe($('#game'), { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(upd).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  upd();
+})();
 addEventListener('b3dready', () => { try { if (localStorage.getItem('fwduel3d-mode') === 'off') { document.body.classList.remove('b3d'); B3D.on = false; } } catch (e) { } b3dLabel(); });
 $('#bBigFx').onclick = () => { BIGFX = !BIGFX; try { localStorage.setItem('fwduel-bigfx', BIGFX ? 'on' : 'off'); } catch (e) { } bigLabel(); };
 function bigLabel() { $('#bBigFx').textContent = '大型演出：' + (BIGFX ? '開' : '關'); }
