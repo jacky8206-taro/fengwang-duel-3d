@@ -1,0 +1,6 @@
+{
+  "name": "fengwang-card-tools",
+  "private": true,
+  "description": "封王決鬥出卡工具：把中間圖案合成完整卡片並更新網站檔案",
+  "dependencies": { "canvas": "^3.0.0", "sharp": "^0.33.0" }
+}
