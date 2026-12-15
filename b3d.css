@@ -30,3 +30,4 @@ body.b3d #h0 *,body.b3d #h1 *,body.b3d #plane *{pointer-events:none!important}
 body.b3d.b3dport #game.on~#b3dRot,body.b3d.b3dport #b3dRot.ingame{display:flex}
 body.b3d #oppSay{top:var(--b3dSayTop,110px);bottom:auto;left:auto;right:var(--b3dSayR,10px);translate:none;max-width:min(380px,40vw)}
 body.b3d #oppSay::before{display:none}
+body.b3d #skipHint{top:auto;bottom:max(10px,env(safe-area-inset-bottom,0px))}

@@ -30,16 +30,17 @@ const skipping = () => !!gSKIP() || !!gFAST();
 const DB = i => (window.FW && FW.D && i) ? FW.D[i] : null;
 
 /* ---------- 尺寸與牌區 ---------- */
-const CW = .62, CH = .9, CT = .014, BW = 8.4, BD = 6.2, Y0 = CT / 2 + .003;
+const CW = .62, CH = .9, CT = .014, BW = 10, BD = 6.9, Y0 = CT / 2 + .003;
 const COLX = [-2, -1, 0, 1, 2];
 const ROWZ = { mz: 1.05, sz: 2.1 };
-const PX = 3.35;   // 兩側牌堆欄（牌組、休假區、辭退區、額外牌組、場地）
 const SIDE = {
-  deck: [V3(PX, 0, 2.1), V3(-PX, 0, -2.1)],
-  gy: [V3(PX, 0, 1.05), V3(-PX, 0, -1.05)],
-  rm: [V3(PX, 0, .12), V3(-PX, 0, -.12)],
-  ex: [V3(-PX, 0, 2.1), V3(PX, 0, -2.1)],
-  fz: [V3(-PX, 0, 1.05), V3(PX, 0, -1.05)]
+  // 照 Master Duel 原版：牌組在右下角、額外牌組在左下角（都在魔陷列外側），
+  // 休假區在右側、介於同仁列和魔陷列之間，辭退區在休假區上方，場地在左側最外面；對手全部點對稱
+  deck: [V3(3.3, 0, 2.75), V3(-3.3, 0, -2.75)],
+  gy: [V3(3.15, 0, 1.6), V3(-3.15, 0, -1.6)],
+  rm: [V3(3.3, 0, .52), V3(-3.3, 0, -.52)],
+  ex: [V3(-3.3, 0, 2.75), V3(3.3, 0, -2.75)],
+  fz: [V3(-4.4, 0, 1.05), V3(4.4, 0, -1.05)]
 };
 const EMZ = [V3(-1, 0, 0), V3(1, 0, 0)];
 const zonePos = (s, zt, i) => s === 0 ? V3(COLX[i], Y0, ROWZ[zt]) : V3(COLX[4 - i], Y0, -ROWZ[zt]);
@@ -105,7 +106,7 @@ function makeTextures() {
       const f = s === 1, P = k => SIDE[k][s];
       rr(P('deck').x, P('deck').z, ...PILE, '牌組', f); rr(P('gy').x, P('gy').z, ...PILE, '休假區', f);
       rr(P('ex').x, P('ex').z, ...EX, '額外\n牌組', f); rr(P('fz').x, P('fz').z, ...PILE, '場地', f);
-      rr(P('rm').x, P('rm').z, ...RMC, '辭退區', f, true);
+      rr(P('rm').x, P('rm').z, ...RMC, '辭退區', f);
     }
   });
 }
@@ -301,10 +302,9 @@ function pileMesh(s, kind) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(CW, 1, CH), mats); m.castShadow = true; m.receiveShadow = true;
     m.position.copy(SIDE[kind][s]);
     if (s === 1) m.rotation.y = PI;
-    if (kind === 'rm') m.rotation.y += PI / 2;
     m.userData = { kind, s, top: 0 };
     scene.add(m); P[kind] = m;
-    const lb = makeLabel(); lb.position.copy(SIDE[kind][s]).add(V3(0, .02, s === 0 ? CH / 2 + .14 : -(CH / 2 + .14))); if (kind === 'rm') lb.position.copy(SIDE.rm[s]).add(V3(0, .02, s === 0 ? CW / 2 + .14 : -(CW / 2 + .14)));
+    const lb = makeLabel(); lb.position.copy(SIDE[kind][s]).add(V3(0, .02, s === 0 ? CH / 2 + .14 : -(CH / 2 + .14)));
     P[kind + 'L'] = lb;
   }
   return P[kind];
@@ -398,15 +398,11 @@ function updateHand(dt) {
 }
 /* 對手手牌：放在對手名牌下方的空地（跟我方手牌一樣是螢幕上的圖層），背面朝我、縮小排成一排 */
 function oppHandRect(nFix) {
-  const pl = $('#plate1'); const r = pl && pl.getBoundingClientRect();
   const n = nFix || Math.max(1, ohand[1].length);
-  if (!r || !r.width) return { cx: innerWidth - 120, top: 70, ch: 56, sp: 20, n };
-  let ch = Math.max(40, Math.min(92, r.height * 1.05, innerHeight * .15));
-  const pb = $('#phaseBtn'), m = pb && pb.getBoundingClientRect();
-  if (m && m.width && m.top > r.bottom && m.left < r.right && m.right > r.left) ch = Math.max(36, Math.min(ch, m.top - r.bottom - 14));
-  const cw = ch * .69, sp = n > 1 ? Math.min(cw * .62, (r.width - 8 - cw) / (n - 1)) : 0;
-  const w = cw + sp * (n - 1), right = r.right - 6;
-  return { cx: right - w / 2, top: r.bottom + 6, ch, cw, sp, n, left: right - w, right, bottom: r.bottom + 6 + ch };
+  const ch = Math.max(46, Math.min(118, innerHeight * .17)), cw = ch * .69;
+  const sp = n > 1 ? Math.min(cw * .78, (innerWidth * .34 - cw) / (n - 1)) : 0;
+  const w = cw + sp * (n - 1), cx = innerWidth / 2, vis = .56;
+  return { cx, top: -ch * (1 - vis), ch, cw, sp, n, left: cx - w / 2, right: cx + w / 2, bottom: ch * vis };
 }
 function layoutOppHand() {
   const n = ohand[1].length; if (!n || !camera) return;
@@ -415,8 +411,8 @@ function layoutOppHand() {
   const sc = b.ch / pxPerUnit / CH;
   ohand[1].forEach((m, k) => {
     const off = k - (n - 1) / 2;
-    const p = screenToLocal(b.cx + off * b.sp, b.top + b.ch / 2 + Math.abs(off) * 1.5); p.z += k * .01;
-    m.userData.home = { pos: p, quat: Q(0, PI, off * .03), s: sc, hud: true };
+    const p = screenToLocal(b.cx + off * b.sp, b.top + b.ch / 2 + Math.abs(off) * 2); p.z += k * .01;
+    m.userData.home = { pos: p, quat: Q(0, PI, PI - off * .04), s: sc, hud: true };
   });
 }
 /* 對手手牌的目標位置換算成場景座標（從場上飛回手牌時用） */
@@ -518,7 +514,7 @@ async function toPileAnim(m, s, kind) {
   if (kind === 'rm') {
     every(.45 * T, () => { for (let i = 0; i < Math.round(3 * pScale); i++) emit(m.position.clone().add(V3(R(-.3, .3), R(-.1, .2), R(-.3, .3))), V3(R(-.3, .3), R(.6, 1.6), R(-.3, .3)), COL.purple, R(.06, .11), R(.4, .7), 0, 1); });
   }
-  await moveTo(m, { pos: P, quat: qZone(s, true, false, kind === 'rm'), scale: 1 }, .45 * T, E.io, .8);
+  await moveTo(m, { pos: P, quat: qZone(s, true, false), scale: 1 }, .45 * T, E.io, .8);
   glowUnder(SIDE[kind][s], kind === 'rm' ? COL.purple : COL.gold, 1.1, .45 * T);
   disposeMesh(m);
 }
@@ -871,7 +867,7 @@ function hudObstacles() {
   const out = [];
   const add = (sel, pad = 6) => { const el = document.querySelector(sel); if (!el || el.hidden) return; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || getComputedStyle(el).display === 'none') return; out.push({ l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad }); };
   ['#plate0', '#plate1', '#phaseBtn', '#gear', '#rbtns', '#bEmote', '#status'].forEach(k => add(k));
-  const oh = oppHandRect(9); if (oh.left != null) out.push({ l: oh.left - 6, t: oh.top - 4, r: oh.right + 6, b: oh.bottom + 4 });
+  const oh = oppHandRect(7); out.push({ l: oh.left - 6, t: -10, r: oh.right + 6, b: oh.bottom + 4 });
   return out;
 }
 function fit() {
@@ -881,9 +877,12 @@ function fit() {
   const L = ir && ir.width > 20 ? ir.right + 8 : 6, Rt = W - 6, T = 4;
   const hb = handBand(), Bt = H - hb.hh * hb.hv * .5;   // 我方手牌可以稍微壓在盤面近端上，跟 Master Duel 一樣
   const obs = hudObstacles();
-  const X = PX + CW / 2 + .12, Z = ROWZ.sz + CH / 2 + .1;
-  const pts = [];
-  for (let k = 0; k <= 8; k++) { const u = -X + 2 * X * k / 8, v = -Z + 2 * Z * k / 8; pts.push([u, -Z], [u, Z], [-X, v], [X, v]); }
+  const pts = [], hw = CW / 2 + .05, hh = CH / 2 + .05;
+  const cells = [];
+  for (const z of [ROWZ.mz, ROWZ.sz, -ROWZ.mz, -ROWZ.sz]) for (const x of COLX) cells.push([x, z]);
+  for (const p of EMZ) cells.push([p.x, p.z]);
+  for (const k of ['deck', 'gy', 'rm', 'ex', 'fz']) for (const s of [0, 1]) cells.push([SIDE[k][s].x, SIDE[k][s].z + (k === 'deck' || k === 'gy' || k === 'rm' ? (s === 0 ? .3 : -.3) : 0)]);
+  for (const [x, z] of cells) pts.push([x - hw, z - hh], [x + hw, z - hh], [x + hw, z + hh], [x - hw, z + hh]);
   const pr = V3();
   const okAt = () => {
     for (const [x, z] of pts) {
@@ -938,7 +937,7 @@ function zoneRect(s, zt, i) {
   const p = zonePos(s, zt, i); zoneProbe.position.copy(p); zoneProbe.quaternion.copy(qFlat); if (!zoneProbe.parent) scene.add(zoneProbe);
   return screenRectOf(zoneProbe, CW * 1.1, CH * 1.05);
 }
-function pileRect(s, kind) { zoneProbe.position.copy(SIDE[kind][s]).setY(.05); zoneProbe.quaternion.copy(kind === 'rm' ? qZone(s, true, false, true) : qFlat); if (!zoneProbe.parent) scene.add(zoneProbe); return screenRectOf(zoneProbe, CW, CH); }
+function pileRect(s, kind) { zoneProbe.position.copy(SIDE[kind][s]).setY(.05); zoneProbe.quaternion.copy(qFlat); if (!zoneProbe.parent) scene.add(zoneProbe); return screenRectOf(zoneProbe, CW, CH); }
 function patch(el, fn) { if (el) el.getBoundingClientRect = () => fn() || { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 }; }
 function patchDOM() {
   if (!B.ready) return;

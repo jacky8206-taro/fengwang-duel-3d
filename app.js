@@ -1587,8 +1587,8 @@ if ($('#b3dMode')) $('#b3dMode').onclick = () => {
     // 「通常出勤」提示：放在我方名牌上方，不壓在我方後排
     const nb = $('#nsBadge'), p0 = $('#plate0').getBoundingClientRect();
     if (nb) { if (document.body.classList.contains('b3d') && p0.width) Object.assign(nb.style, { left: Math.round(p0.left + 8) + 'px', right: 'auto', top: 'auto', transform: 'none', translate: 'none', bottom: Math.round(innerHeight - p0.top + 8) + 'px' }); else Object.assign(nb.style, { left: '', right: '', top: '', transform: '', translate: '', bottom: '' }); }
-    // 對手的發話框、發動說明：放在對手手牌下方（右側），不蓋住戰場
-    if (pr.width) { const ch = Math.max(40, Math.min(92, pr.height * 1.05, innerHeight * .15)); document.documentElement.style.setProperty('--b3dSayTop', Math.round(pr.bottom + 6 + ch + 8) + 'px'); document.documentElement.style.setProperty('--b3dSayR', Math.max(6, Math.round(innerWidth - pr.right)) + 'px'); }
+    // 對手的發話框、發動說明：放在對手名牌下方（右側），不蓋住戰場中央
+    if (pr.width) { document.documentElement.style.setProperty('--b3dSayTop', Math.round(pr.bottom + 8) + 'px'); document.documentElement.style.setProperty('--b3dSayR', Math.max(6, Math.round(innerWidth - pr.right)) + 'px'); }
   };
   addEventListener('resize', upd); new MutationObserver(upd).observe($('#game'), { attributes: true, attributeFilter: ['class'] });
   new MutationObserver(upd).observe(document.body, { attributes: true, attributeFilter: ['class'] });
