@@ -1594,6 +1594,14 @@ if ($('#b3dMode')) $('#b3dMode').onclick = () => {
   new MutationObserver(upd).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   upd();
 })();
+/* 3D 場地主題切換（換主題會重新載入頁面） */
+(function b3dThemeBtn() {
+  const after = $('#b3dMode'); if (!after) return;
+  const b = document.createElement('button'); b.className = 'btn ghost'; b.id = 'b3dTheme'; after.insertAdjacentElement('afterend', b);
+  const lab = () => { if (window.B3D && B3D.theme) b.textContent = '3D 場地：' + B3D.themes[B3D.theme()]; b.hidden = !document.body.classList.contains('b3d'); };
+  b.onclick = () => { if (!window.B3D || !B3D.themes) return; const ks = Object.keys(B3D.themes), i = ks.indexOf(B3D.theme()); const nx = ks[(i + 1) % ks.length]; if (V && !V.over && !confirm('換 3D 場地會重新載入頁面，目前這局會中斷。確定要換成「' + B3D.themes[nx] + '」嗎？')) return; B3D.setTheme(nx); };
+  addEventListener('b3dready', lab); new MutationObserver(lab).observe(document.body, { attributes: true, attributeFilter: ['class'] }); lab();
+})();
 addEventListener('b3dready', () => { try { if (localStorage.getItem('fwduel3d-mode') === 'off') { document.body.classList.remove('b3d'); B3D.on = false; } } catch (e) { } b3dLabel(); });
 $('#bBigFx').onclick = () => { BIGFX = !BIGFX; try { localStorage.setItem('fwduel-bigfx', BIGFX ? 'on' : 'off'); } catch (e) { } bigLabel(); };
 function bigLabel() { $('#bBigFx').textContent = '大型演出：' + (BIGFX ? '開' : '關'); }

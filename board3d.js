@@ -13,6 +13,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const B = window.B3D = { on: true, ready: false };
 const $ = s => document.querySelector(s);
@@ -20,6 +22,9 @@ const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
 const R = (a, b) => a + Math.random() * (b - a);
 const PI = Math.PI;
+/* 3D 場地主題：gears＝齒輪城鎮（預設）、volcano＝熔岩黑曜 */
+const THEMES3D = { gears: '齒輪城鎮', volcano: '熔岩黑曜' };
+let THEME3D = (() => { try { const t = localStorage.getItem('fwduel3d-theme'); return THEMES3D[t] ? t : 'gears'; } catch (e) { return 'gears'; } })();
 const RMQ = matchMedia('(prefers-reduced-motion: reduce)');
 const G = () => window.__FW || {};
 /* app.js 是一般 script，它的全域 let/const 只能用這種方式讀 */
@@ -857,6 +862,7 @@ function reset() {
   if (act) { try { act.stop(); } catch (e) { } act = null; } chainEnd();
   cur = null; lastView = null; firstSync = true; selU = 0;
   for (const s of [0, 1]) for (const k of ['deck', 'gy', 'rm']) if (piles[s][k]) piles[s][k].visible = false;
+  restoreBoard();
 }
 
 /* ---------- DOM 介面 ---------- */
@@ -1040,7 +1046,7 @@ function frame(now) {
   if (!on || document.hidden) return;
   // 動畫用實際經過時間，裝置變慢時也跟 app.js 的節奏對得上
   runTweens(real); updateParticles(dt); updateDebris(dt); updateHand(dt); updateOppHand(dt, T0);
-  holoMat.uniforms.t.value = T0; if (lavaMat) lavaMat.uniforms.t.value = T0; embers(dt);
+  holoMat.uniforms.t.value = T0; if (lavaMat) { lavaMat.uniforms.t.value = T0; embers(dt); } updateGears(dt);
   const pulse = .65 + .35 * Math.sin(T0 * 6);
   for (const o of cards.values()) { const gl = o.m.userData.glow; if (gl.visible) gl.material.opacity = (gl.userData.a || .4) * pulse; }
   for (const z of zoneGlows) z.material.opacity = (z.userData.a || .5) * pulse;
@@ -1053,6 +1059,135 @@ function frame(now) {
   camera.position.x -= sx; camera.position.y -= sy;
 }
 
+/* ---------- 場景：齒輪城鎮（Codex 以 Blender 建模，見 THEME3D_STANDARD.md） ---------- */
+const gltf = new GLTFLoader();
+const spinners = [], steamPts = [];
+let pieces = [], pit = null, zoneMesh = null, crackMats = [], cracks = [], topDmgTex = null, collapsed = [false, false];
+function loadGLB(url) { return new Promise((ok, ng) => gltf.load(url, g => ok(g.scene), undefined, ng)); }
+/* 把不會動的網格依材質合併，1400 多個節點合成十來個，手機才跑得動 */
+function mergeStatic(root, keep) {
+  root.updateMatrixWorld(true);
+  const groups = new Map(), drop = [];
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    for (let p = o; p; p = p.parent) if (keep(p)) return;
+    const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    const key = o.material.uuid + '|' + Object.keys(g.attributes).sort().join(',') + '|' + (g.index ? 1 : 0);
+    if (!groups.has(key)) groups.set(key, { mat: o.material, list: [] });
+    groups.get(key).list.push(g); drop.push(o);
+  });
+  for (const o of drop) o.parent && o.parent.remove(o);
+  const out = new THREE.Group();
+  for (const { mat, list } of groups.values()) {
+    const g = mergeGeometries(list, false); if (!g) continue;
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; out.add(m);
+  }
+  return out;
+}
+function collectSpin(root) {
+  root.traverse(o => { if (/^spin_/.test(o.name) && o.userData && o.userData.spin != null) spinners.push({ o, w: +o.userData.spin }); });
+}
+async function buildGears() {
+  // 燈光（gears_light.json）
+  const L = { key: { direction: [.444, -.778, -.444], color: '#FFE1B8', intensity: 2.25 }, ambient: { color: '#DEC2AA', intensity: .72 }, fog: { color: '#744429', near: 18, far: 47 } };
+  sun.color.set(L.key.color); sun.intensity = L.key.intensity * .75; bloom.threshold = 1.02; bloom.strength = .3; sun.position.set(-L.key.direction[0] * 12, -L.key.direction[1] * 12, -L.key.direction[2] * 12);
+  hemi.color.set(L.ambient.color); hemi.groundColor.set(0x2a160c); hemi.intensity = L.ambient.intensity;
+  scene.fog = new THREE.Fog(L.fog.color, L.fog.near, L.fog.far);
+  const sky = texURL('g3d_gears_sky.jpg'); sky.mapping = THREE.EquirectangularReflectionMapping;
+  scene.background = sky; scene.backgroundRotation.set(0, PI / 2, 0);
+  sky.addEventListener && 0;
+  try {
+    const [arena, board, under] = await Promise.all([loadGLB('g3d_gears_arena.glb'), loadGLB('g3d_gears_pieces.glb'), loadGLB('g3d_gears_pit.glb')]);
+    // 周圍城鎮：會轉的齒輪保留，其他合併
+    collectSpin(arena);
+    arena.traverse(o => { if (/^lamp_/.test(o.name)) { const c = new THREE.Color((o.userData && o.userData.color) || '#FFB656'); const l = new THREE.PointLight(c, 1.6 * ((o.userData && o.userData.power) || .8), 6, 2); o.getWorldPosition(l.position); l.position.y += .15; scene.add(l); } if (/^steam_/.test(o.name)) steamPts.push(o.getWorldPosition(V3())); });
+    const still = mergeStatic(arena, o => /^spin_/.test(o.name));
+    scene.add(arena, still);
+    arena.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
+    // 決鬥盤：80 塊碎片拼成，最後一擊時輸家那半邊會塌下去
+    board.traverse(o => { if (o.isMesh && /^p[01]_/.test(o.name)) { o.receiveShadow = true; o.userData.home = { p: o.position.clone(), q: o.quaternion.clone() }; o.userData.side = o.name[1] === '0' ? 0 : 1; pieces.push(o); } });
+    for (const m of pieces) { const mt = m.material; if (mt && mt.map) { mt.map.anisotropy = renderer.capabilities.getMaxAnisotropy(); } }
+    scene.add(board);
+    // 盤面底下的齒輪坑：平常看不到，塌下去才露出來
+    collectSpin(under); pit = under; pit.visible = false; scene.add(pit);
+  } catch (e) { console.warn('齒輪城鎮模型載入失敗，改用熔岩黑曜', e); buildArena(); return; }
+  for (let k = 1; k <= 6; k++) { const t = texURL('g3d_gears_crack_0' + k + '.webp'); crackMats.push(new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false })); }
+  topDmgTex = texURL('g3d_gears_top_dmg.jpg'); topDmgTex.flipY = false;
+  const zones = new THREE.Mesh(new THREE.PlaneGeometry(BW, BD), new THREE.MeshBasicMaterial({ map: zoneTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .32 }));
+  zones.rotation.x = -PI / 2; zones.position.y = .004; scene.add(zones); zoneMesh = zones;
+  renderer.toneMappingExposure = .92;
+  if (B.ready) resize();
+}
+function updateGears(dt) {
+  for (const sp of spinners) if (sp.o.parent && (sp.o.parent.visible !== false)) sp.o.rotateY(sp.w * dt);
+  if (steamPts.length && !RMQ.matches) {
+    steamT += dt * (quality === 'high' ? 3 : 1.2);
+    while (steamT > 1) { steamT -= 1; const p = steamPts[Math.floor(Math.random() * steamPts.length)]; emit(p.clone().add(V3(R(-.08, .08), 0, R(-.08, .08))), V3(R(-.12, .12), R(.6, 1.1), R(-.12, .12)), [.55, .5, .46], R(.16, .28), R(1.6, 2.6), -.04, .5); }
+  }
+}
+let steamT = 0;
+/* 被攻擊後的裂痕：疊在受傷那一方的半場，一局最多 12 道 */
+function crack(side, n) {
+  if (!B.ready) return;
+  const mats = crackMats.length ? crackMats : null;
+  const mat = mats ? mats[Math.floor(Math.random() * mats.length)] : new THREE.MeshBasicMaterial({ map: texURL('ui_crack_0' + (1 + Math.floor(Math.random() * 6)) + '.webp'), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const sz = Math.min(3.2, 1.3 + n / 1500);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), mat);
+  const sg = side === 0 ? 1 : -1;
+  m.rotation.set(-PI / 2, 0, R(0, PI * 2)); m.scale.x = Math.random() < .5 ? -1 : 1;
+  m.position.set(R(-3.4, 3.4), .006, sg * R(.5, 2.9)); m.renderOrder = 1; m.userData.side = side;
+  scene.add(m); cracks.push(m);
+  while (cracks.length > 12) { const o = cracks.shift(); scene.remove(o); o.geometry.dispose(); }
+  if (skipping()) return;
+  const p = m.position.clone();
+  m.scale.multiplyScalar(.2); tween(.28, k => { const s2 = .2 + .8 * E.out(k); m.scale.set((m.scale.x < 0 ? -1 : 1) * s2, s2, 1); }, E.lin);
+  burst(p.clone().setY(.1), { n: 40, col: COL.fire, spd: 2.6, up: 1, size: .07, grav: 2.5, life: .7 }); shake(.04 + Math.min(.06, n / 50000), .3);
+}
+/* 最後一擊：輸家那半邊的盤面碎塊塌下去，露出底下轉動的齒輪 */
+async function collapse(side) {
+  if (!B.ready || collapsed[side]) return;
+  collapsed[side] = true;
+  const mine = pieces.filter(m => m.userData.side === side);
+  if (pit) pit.visible = true;
+  if (topDmgTex) for (const m of mine) { if (m.material && m.material.map && !m.userData.origMat) { const mm = m.material.clone(); mm.map = topDmgTex; m.userData.origMat = m.material; m.material = mm; } }
+  const sg = side === 0 ? 1 : -1;
+  shake(.16, 1.1); flashDOM(.35);
+  burst(V3(0, .3, sg * 1.6), { n: 140, col: COL.fire, spd: 4.5, up: 1.5, size: .1, grav: 3, life: 1.1 });
+  for (const c of cards.values()) if (c.s === side && c.m.parent === scene) fallAway(c.m, R(.1, .5), true);
+  for (const c of cracks) if (c.userData.side === side) fallAway(c, R(0, .3), true);
+  if (zoneMesh) zoneMesh.visible = false;
+  for (const k of ['deck', 'gy', 'rm']) { if (piles[side][k]) fallAway(piles[side][k], R(.1, .4), true); if (piles[side][k + 'L']) piles[side][k + 'L'].visible = false; }
+  const T = skipping() ? 0 : 1;
+  const tasks = mine.map(m => {
+    const d = Math.abs(m.userData.home.p.z) < 1.2 ? R(.25, .55) : R(0, .3);
+    return fallAway(m, d * T, false);
+  });
+  await Promise.race([Promise.all(tasks), new Promise(r => setTimeout(r, 2600))]);
+}
+function fallAway(m, delay, isCard) {
+  const p0 = m.position.clone(), q0 = m.quaternion.clone();
+  const ax = V3(R(-1, 1), R(-.3, .3), R(-1, 1)).normalize(), spin = R(1.5, 4.5) * (isCard ? 1.5 : 1);
+  const vy = R(.6, 1.6), vx = R(-.6, .6), vz = R(-.6, .6), dur = R(1.3, 1.9);
+  if (isCard) m.userData.anim = true;
+  if (skipping() || RMQ.matches) { m.visible = false; return Promise.resolve(); }
+  return new Promise(res => {
+    let t = -delay;
+    tickers.push(dt => {
+      t += dt; if (t < 0) { m.position.y = p0.y + Math.sin(-t * 60) * .006; return true; }
+      const k = Math.min(1, t / dur);
+      m.position.set(p0.x + vx * t, p0.y + vy * t - 4.6 * t * t, p0.z + vz * t);
+      m.quaternion.copy(q0).premultiply(new THREE.Quaternion().setFromAxisAngle(ax, spin * t));
+      if (k >= 1) { m.visible = false; res(); return false; }
+      return true;
+    });
+  });
+}
+function restoreBoard() {
+  for (const m of pieces) { const h = m.userData.home; m.position.copy(h.p); m.quaternion.copy(h.q); m.visible = true; if (m.userData.origMat) { m.material.dispose(); m.material = m.userData.origMat; delete m.userData.origMat; } }
+  if (pit) pit.visible = false; collapsed = [false, false]; if (zoneMesh) zoneMesh.visible = true;
+  for (const s of [0, 1]) for (const k of ['deck', 'gy', 'rm']) { const m = piles[s][k]; if (!m) continue; m.position.copy(SIDE[k][s]); m.rotation.set(0, s === 1 ? PI : 0, 0); m.userData.anim = false; if (piles[s][k + 'L']) piles[s][k + 'L'].visible = true; }
+  for (const c of cracks) { scene.remove(c); c.geometry.dispose(); } cracks = [];
+}
 /* ---------- 場景：熔岩黑曜 ---------- */
 let lavaMat;
 function buildArena() {
@@ -1177,8 +1312,8 @@ function init() {
     vertexShader: 'varying vec2 vUv;varying float vA;void main(){vUv=uv;vec4 mv=modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*vec3(0.,0.,1.));vA=dot(n,normalize(-mv.xyz));gl_Position=projectionMatrix*mv;}',
     fragmentShader: 'uniform float t,o;varying vec2 vUv;varying float vA;void main(){float b=vUv.x*1.3+vUv.y*.9+vA*2.2+t*.22;vec3 c=.5+.5*cos(6.2831*(b+vec3(0.,.33,.67)));float s=pow(.5+.5*sin((vUv.x+vUv.y)*8.-t*1.7),10.);float m=smoothstep(.08,.14,vUv.x)*smoothstep(.92,.86,vUv.x)*smoothstep(.27,.33,vUv.y)*smoothstep(.9,.85,vUv.y);gl_FragColor=vec4(c*(.08+.12*m+.7*s)*o,1.);}'
   });
-  // 決鬥盤與場景（熔岩黑曜主題）：盤面與遠景由 Blender 算圖，近景的熔岩海、基座、玄武岩柱即時繪製
-  buildArena();
+  // 決鬥盤與場景：依 3D 場地主題建立（齒輪城鎮是 Codex 用 Blender 建的整套模型；熔岩黑曜是程式畫的）
+  if (THEME3D === 'gears') buildGears(); else buildArena();
   // 疊在 3D 上的演出元素
   vigEl = document.createElement('div'); vigEl.id = 'b3dVig'; game.appendChild(vigEl);
   flashEl = document.createElement('div'); flashEl.id = 'b3dFlash'; game.appendChild(flashEl);
@@ -1205,6 +1340,11 @@ function init() {
 Object.assign(B, {
   sync, place, boom, declare, clash, deckDrop, intro, reset, setQuality, patch: patchDOM, highlight, actStart, actEnd, chainLink, chainRes, chainEnd,
   get busy() { return tweens.length > 0; },
+  crack, collapse,
+  theme: () => THEME3D, themes: THEMES3D,
+  setTheme(t) { if (!THEMES3D[t] || t === THEME3D) return; try { localStorage.setItem('fwduel3d-theme', t); } catch (e) { } location.reload(); },
+  /* 某一方半場中央在螢幕上的位置（給 DOM 的傷害數字用） */
+  sidePt(side) { if (!camera) return null; const v = V3(0, .3, side === 0 ? 1.6 : -1.6).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; },
   _cards() { return [...cards.values()].map(o => { const mp = o.m.userData.front.map, im = mp && mp.image; return { u: o.u, i: o.i, s: o.s, zt: o.zt, idx: o.idx, fu: o.fu, def: o.def, vis: o.m.visible, par: o.m.parent === scene ? 'scene' : o.m.parent ? 'hud' : 'none', img: im ? String(im.src || im.currentSrc || '').split('/').pop() + ':' + (im.naturalWidth || im.width || 0) : 'none' }; }); },
   _dbg() { return { hand: handRoot.children.map(m => ({ p: m.position.toArray().map(x => +x.toFixed(2)), s: +m.scale.x.toFixed(3), h: m.userData.home ? m.userData.home.pos.toArray().map(x => +x.toFixed(2)) : null, hs: m.userData.home ? +m.userData.home.s.toFixed(3) : null, a: !!m.userData.anim, v: m.visible })), band: handBand(), hv: handRoot.visible }; }
 });

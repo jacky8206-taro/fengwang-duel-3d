@@ -556,7 +556,8 @@ FX.finalBlow = async function (pt, side) {
   flash('white', 300); punchStage(); shake(3);
   ring(p.x, p.y, Math.min(innerWidth, innerHeight) * 1.1, 'white big', 900); ring(p.x, p.y, Math.min(innerWidth, innerHeight) * .7, 'gold', 700);
   at(size(later(mk('spdl big'), 800), Math.max(innerWidth, innerHeight) * 1.3), p.x, p.y);
-  if (big) { const c = side == null ? p : H.center(side === 0); crackAt(c.x, c.y, Math.min(innerWidth, innerHeight) * .42); }
+  const d3 = !!(window.B3D && B3D.ready && B3D.on && document.body.classList.contains('b3d'));
+  if (big && !d3) { const c = side == null ? p : H.center(side === 0); crackAt(c.x, c.y, Math.min(innerWidth, innerHeight) * .42); }
   sparks(p.x, p.y, 40, 'gold', 320);
 };
 FX.damage = async function (side, n, lpEl, plateEl, heal) {
@@ -564,10 +565,13 @@ FX.damage = async function (side, n, lpEl, plateEl, heal) {
   const hit = !heal && FX.lastHit();
   const cur = +lpEl.textContent || 0, to = Math.max(0, cur + (heal ? n : -n));
   const lethal = !heal && to <= 0 && cur > 0;
-  if (!heal && n > 0) addPersistentCrack(side, hit);
-  if (lethal) await FX.finalBlow(hit || pr, side);
+  // 3D 盤面：裂痕直接刻在 3D 決鬥盤上；最後一擊時輸家半場的盤面塌下去
+  const d3 = !!(window.B3D && B3D.ready && B3D.on && document.body.classList.contains('b3d'));
+  if (!heal && n > 0) { if (d3) B3D.crack(side, n); else addPersistentCrack(side, hit); }
+  if (lethal && d3) B3D.collapse(side);
+  if (lethal) await FX.finalBlow(hit || (d3 && B3D.sidePt(side)) || pr, side);
   if (!lethal) snd(heal ? 'heal' : 'damage');
-  const p = clampPt(hit || H.center(side === 0), Math.min(220, innerWidth * .26), Math.min(150, innerHeight * .2));
+  const p = clampPt(hit || (d3 && B3D.sidePt(side)) || H.center(side === 0), Math.min(220, innerWidth * .26), Math.min(150, innerHeight * .2));
   const big = at(mk('dmgx' + (heal ? ' heal' : '') + (lethal ? ' lethal' : ''), null, '<i class="dx-ring"></i><b>' + (heal ? '+' : '') + n + '</b>'), p.x, p.y);
   big.style.setProperty('--dd', (1250 * T + 300) + 'ms'); later(big, 1250 * T + 320);
   if (!heal) { H.vfx('burst', pr.x, pr.y, 240, 240, 'v-burst', 700 * T + 100); const vg = later(mk('vign ' + (side === 0 ? 'me' : 'opp')), 900); vg.addEventListener('animationend', () => vg.remove(), { once: true }); if (!hit) shake(1); }
