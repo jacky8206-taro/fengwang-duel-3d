@@ -991,7 +991,7 @@ function elemHit(kind, p, power = 1) {
   if (skipping()) return;
   const F = fx3Load(), hp = p.clone().setY(Math.max(.25, p.y));
   if (kind === '地') {
-    flipbook(F.explo, 8, 64, hp.clone().add(V3(0, .35, 0)), 2.8 * power, 1.1, { boost: 1.6, rise: .4 });
+    flipbook(F.explo, 8, 64, hp.clone().add(V3(0, .4, 0)), 2.3 * power, 1.15, { boost: 1.5, rise: .35 });
     after(() => flipbook(F.smoke, 6, 36, hp.clone().add(V3(0, .6, 0)), 2.6 * power, 1.4, { col: [.42, .36, .32], rise: 1 }), 220);
     burst(hp, { n: 70, col: COL.fire, spd: 4, up: 1.2, size: .09, grav: 2.5, life: 1.2 });
     every(1.2, () => { if (Math.random() < .5) emit(p.clone().setY(.05).add(V3(R(-.7, .7), 0, R(-.7, .7))), V3(R(-.1, .1), R(.3, .9), R(-.1, .1)), COL.fire, R(.04, .08), R(.6, 1.1), -.3, 1); });
@@ -1006,15 +1006,15 @@ function elemHit(kind, p, power = 1) {
     burst(hp, { n: 60, col: COL.cyan, spd: 5, up: .8, size: .07, grav: 1, life: .6 });
   } else if (kind === '水') {
     const geos = F.ice ? Object.keys(F.ice).filter(k => /^ice_\d/.test(k)).map(k => F.ice[k]) : [];
-    const mat = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, emissive: 0x2b6a9c, emissiveIntensity: .55, roughness: .06, metalness: .05, transparent: true, opacity: .88, envMapIntensity: 1.6 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0x8fd2ff, emissive: 0x3a8ad0, emissiveIntensity: .9, roughness: .05, metalness: .15, transparent: true, opacity: .93, envMapIntensity: 2.2, flatShading: true });
     const ms = [];
     for (let i = 0; i < 7; i++) {
       const g = geos.length ? geos[i % geos.length] : new THREE.ConeGeometry(.12, 1, 6);
-      const m = add(new THREE.Mesh(g, mat)); const a = i / 7 * PI * 2 + R(-.2, .2), r = i === 0 ? 0 : R(.3, .62);
+      const m = add(new THREE.Mesh(g, mat)); const a = i / 7 * PI * 2 + R(-.2, .2), r = i === 0 ? 0 : R(.38, .72);
       m.position.copy(p).setY(0).add(V3(Math.cos(a) * r, 0, Math.sin(a) * r)); m.rotation.set(Math.sin(a) * r * .9, R(0, PI * 2), -Math.cos(a) * r * .9);
-      const s = (i === 0 ? 1.25 : R(.55, 1)) * power; m.scale.set(s, 0.001, s); m.renderOrder = 6; ms.push([m, s, i * .045]);
+      const s = (i === 0 ? 2.1 : R(1.1, 1.6)) * power; m.scale.set(s, 0.001, s); m.renderOrder = 6; ms.push([m, s, i * .045]);
     }
-    tween(.95, k => { const t = k * .95; for (const [m, s, d] of ms) { const u = Math.min(1, Math.max(0, (t - d) / .13)); const out = t > .7 ? Math.max(0, 1 - (t - .7) / .12) : 1; m.scale.y = s * E.out(u) * out + .001; } }, E.lin).then(() => {
+    tween(.95, k => { const t = k * .95; for (const [m, s, d] of ms) { const u = Math.min(1, Math.max(0, (t - d) / .16)); const out = t > .7 ? Math.max(0, 1 - (t - .7) / .12) : 1; m.scale.y = s * E.out(u) * out + .001; } }, E.lin).then(() => {
       for (const [m] of ms) { const tip = m.position.clone().add(V3(0, .5, 0)); burst(tip, { n: 16, col: COL.cyan, spd: 2.6, up: .8, size: .07, grav: 3, life: .7 }); scene.remove(m); }
       mat.dispose();
     });
@@ -1667,6 +1667,7 @@ Object.assign(B, {
   proj(x, z) { if (!camera) return null; const c = camera.clone(); c.position.copy(homeP); c.lookAt(homeT); c.updateMatrixWorld(); const v = V3(x, 0, z).project(c); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; },
   // 測試用：在對手場地中間播一次指定屬性的攻擊演出
   _slow(x) { tScale = x; },
+  _scene() { return scene; },
   _fx(kind, heavy = true) { const to = V3(0, .05, -.62), from = V3(0, .05, .62); elemPre(kind, from, to, 1); after(() => { starBurst(to.clone().add(V3(0, .35, 0)), heavy ? 2.4 : 1.5, [1, .97, .9]); mangaHit(to, heavy, false); elemHit(kind, to, 1.2); }, 320); },
   sidePt(side) { if (!camera) return null; const v = V3(0, .3, side === 0 ? 1.6 : -1.6).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; },
   _cards() { return [...cards.values()].map(o => { const mp = o.m.userData.front.map, im = mp && mp.image; return { u: o.u, i: o.i, s: o.s, zt: o.zt, idx: o.idx, fu: o.fu, def: o.def, vis: o.m.visible, par: o.m.parent === scene ? 'scene' : o.m.parent ? 'hud' : 'none', img: im ? String(im.src || im.currentSrc || '').split('/').pop() + ':' + (im.naturalWidth || im.width || 0) : 'none' }; }); },
