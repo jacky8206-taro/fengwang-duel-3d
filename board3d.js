@@ -39,17 +39,15 @@ const DB = i => (window.FW && FW.D && i) ? FW.D[i] : null;
 /* ---------- 尺寸與牌區 ---------- */
 const CW = .62, CH = .9, CT = .014, BW = 10, BD = 6.9, Y0 = CT / 2 + .003;
 const COLX = [-2, -1, 0, 1, 2];
-const ROWZ = { mz: 1.05, sz: 2.1 };
+const ROWZ = { mz: .62, sz: 1.67 };   // 已移除額外同仁區：雙方場地往中間靠攏
 const SIDE = {
-  // 照 Master Duel 原版：牌組在右下角、額外牌組在左下角（都在魔陷列外側），
-  // 休假區在右側、介於同仁列和魔陷列之間，辭退區在休假區上方，場地在左側最外面；對手全部點對稱
-  deck: [V3(3.3, 0, 2.75), V3(-3.3, 0, -2.75)],
-  gy: [V3(3.15, 0, 1.6), V3(-3.15, 0, -1.6)],
-  rm: [V3(3.3, 0, .52), V3(-3.3, 0, -.52)],
-  ex: [V3(-3.3, 0, 2.75), V3(3.3, 0, -2.75)],
-  fz: [V3(-4.4, 0, 1.05), V3(4.4, 0, -1.05)]
+  // 照 Master Duel 原版：右側由上而下是辭退區、休假區、牌組，場地在左側最外面；對手全部點對稱。已移除額外牌組
+  deck: [V3(3.3, 0, 2.3), V3(-3.3, 0, -2.3)],
+  gy: [V3(3.3, 0, 1.25), V3(-3.3, 0, -1.25)],
+  rm: [V3(3.3, 0, .2), V3(-3.3, 0, -.2)],
+  fz: [V3(-4.35, 0, .62), V3(4.35, 0, -.62)]
 };
-const EMZ = [V3(-1, 0, 0), V3(1, 0, 0)];
+const EMZ = [];
 const zonePos = (s, zt, i) => s === 0 ? V3(COLX[i], Y0, ROWZ[zt]) : V3(COLX[4 - i], Y0, -ROWZ[zt]);
 const qFlat = Q(-PI / 2, 0, 0), qDown = Q(PI / 2, 0, 0), qYaw = Q(0, PI, 0), qDef = Q(0, PI / 2, 0);
 function qZone(s, fu, def, wide) {
@@ -117,7 +115,7 @@ function makeTextures() {
     for (const s of [0, 1]) {
       const f = s === 1, P = k => SIDE[k][s];
       rr(P('deck').x, P('deck').z, ...PILE, '牌組', f); rr(P('gy').x, P('gy').z, ...PILE, '休假區', f);
-      rr(P('ex').x, P('ex').z, ...EX, '額外\n牌組', f); rr(P('fz').x, P('fz').z, ...PILE, '場地', f);
+      rr(P('fz').x, P('fz').z, ...PILE, '場地', f);
       rr(P('rm').x, P('rm').z, ...RMC, '辭退區', f);
     }
   });
@@ -428,7 +426,7 @@ function updateHand(dt) {
   }
 }
 /* 手牌位置照 Master Duel：對手手牌在盤面最上方（對手牌組與額外牌組之間），我方手牌在盤面最下方（我方額外牌組與牌組之間） */
-const HAND_Z = 3.08, HAND_X = 2.55;
+const HAND_Z = 2.72, HAND_X = 2.4;
 function layoutOppHand() {
   const n = ohand[1].length; if (!n) return;
   const sp = Math.min(.5, (HAND_X * 2 - CW) / Math.max(1, n - 1));
@@ -915,10 +913,10 @@ function fit() {
   for (const z of [ROWZ.mz, ROWZ.sz, -ROWZ.mz, -ROWZ.sz]) for (const x of COLX) cells.push([x, z]);
   for (const p of EMZ) cells.push([p.x, p.z]);
   for (const k of ['gy', 'rm', 'fz']) for (const s of [0, 1]) cells.push([SIDE[k][s].x, SIDE[k][s].z + (k !== 'fz' ? (s === 0 ? .3 : -.3) : 0)]);
-  for (const k of ['deck', 'ex']) cells.push([SIDE[k][1].x, SIDE[k][1].z]);
+  cells.push([SIDE.deck[1].x, SIDE.deck[1].z]);
   for (const [x, z] of cells) pts.push([x - hw, z - hh, 0], [x + hw, z - hh, 0], [x + hw, z + hh, 0], [x - hw, z + hh, 0]);
   // 我方牌組、額外牌組（畫面左右下角）：可以低過手牌上緣，但要在畫面內、不被名牌擋住
-  for (const k of ['deck', 'ex']) { const p = SIDE[k][0]; pts.push([p.x - hw, p.z - hh, 1], [p.x + hw, p.z - hh, 1], [p.x + hw, p.z + .1, 1], [p.x - hw, p.z + .1, 1]); }
+  for (const k of ['deck']) { const p = SIDE[k][0]; pts.push([p.x - hw, p.z - hh, 1], [p.x + hw, p.z - hh, 1], [p.x + hw, p.z + .1, 1], [p.x - hw, p.z + .1, 1]); }
   // 對手手牌那條：中心線不能超出畫面上緣太多（跟原版一樣可以被切掉一點）
   pts.push([-HAND_X, -HAND_Z, 2], [HAND_X, -HAND_Z, 2], [0, -HAND_Z, 2]);
   const pr = V3();
@@ -1126,7 +1124,7 @@ async function gearsKit(ids) {
   try {
     const [trays, field] = await Promise.all([loadGLB('g3d_gears_trays.glb'), loadGLB('g3d_gears_field.glb')]);
     const src = {}; trays.traverse(o => { if (/^tray_/.test(o.name)) src[o.name] = o; }); field.traverse(o => { if (/^tray_/.test(o.name)) src[o.name] = o; });
-    const put = { deck: 'tray_deck', ex: 'tray_extra', gy: 'tray_gy', rm: 'tray_rm', fz: 'tray_field' };
+    const put = { deck: 'tray_deck', gy: 'tray_gy', rm: 'tray_rm', fz: 'tray_field' };
     for (const s of [0, 1]) {
       if ((sideTheme[s] || ids[s]) !== 'gears') continue;
       for (const k in put) {

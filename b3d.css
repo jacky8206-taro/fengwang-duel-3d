@@ -89,3 +89,21 @@ body.b3d.t3d-gears #cardTip .ct-meta,body.b3d.t3d-gears #cardTip .ct-attr{color:
 body.b3d.t3d-gears #cardTip .ct-txt{color:#efe4cc}
 body.b3d.t3d-gears #banner b,body.b3d.t3d-gears #banner.opp b{background:linear-gradient(180deg,#fff4cf 0%,#f1cf7c 45%,#a8741f 72%,#f5dc9a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 2px rgba(0,0,0,.85))}
 body.b3d.t3d-gears #banner.opp b{background:linear-gradient(180deg,#ffe0c4 0%,#e9a26a 45%,#9b4a22 72%,#f0b98a 100%);-webkit-background-clip:text;background-clip:text}
+/* ===== 齒輪城鎮第三批：行動按鈕、六角頭像框、小圓鈕、標題緞帶、文字做進圖裡的回合橫幅 ===== */
+body.b3d.t3d-gears .actico{background:none center/100% 100% no-repeat!important;border:0!important;box-shadow:0 4px 10px rgba(0,0,0,.55)!important;border-radius:50%}
+body.b3d.t3d-gears .actbtn.act-sum .actico{background-image:url(gg_act_sum.webp)!important}
+body.b3d.t3d-gears .actbtn.act-set .actico{background-image:url(gg_act_set.webp)!important}
+body.b3d.t3d-gears .actbtn.act-eff .actico{background-image:url(gg_act_eff.webp)!important}
+body.b3d.t3d-gears .actbtn.act-atk .actico{background-image:url(gg_act_atk.webp)!important}
+body.b3d.t3d-gears .actbtn.act-flip .actico{background-image:url(gg_act_flip.webp)!important}
+body.b3d.t3d-gears .actbtn.act-pos .actico{background-image:url(gg_act_pos.webp)!important}
+body.b3d.t3d-gears .actico>*{display:none}
+body.b3d.t3d-gears .hex,body.b3d.t3d-gears .plate.opp .hex{background-image:url(gg_hex.webp)}
+body.b3d.t3d-gears .rbtn{background-image:url(gg_round.webp)}
+body.b3d.t3d-gears .ribbon{border-image-source:url(gg_title_bar.webp)}
+body.b3d.t3d-gears #banner[data-t="你的回合"] span,body.b3d.t3d-gears #banner[data-t="對手的回合"] span,body.b3d.t3d-gears #banner[data-t="決鬥開始"] span{border:0!important;border-image:none!important;background:center/contain no-repeat!important;height:clamp(64px,19vh,150px)!important;padding:0!important}
+body.b3d.t3d-gears #banner[data-t="你的回合"] span{background-image:url(gg_banner_myturn.webp)!important}
+body.b3d.t3d-gears #banner[data-t="對手的回合"] span{background-image:url(gg_banner_oppturn.webp)!important}
+body.b3d.t3d-gears #banner[data-t="決鬥開始"] span{background-image:url(gg_banner_start.webp)!important}
+body.b3d.t3d-gears #banner[data-t="你的回合"] span>*,body.b3d.t3d-gears #banner[data-t="對手的回合"] span>*,body.b3d.t3d-gears #banner[data-t="決鬥開始"] span>*{visibility:hidden}
+body.b3d.t3d-gears .actbtn.act-btn .actico{background-image:url(gg_act_eff.webp)!important}

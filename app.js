@@ -915,7 +915,7 @@ function showSource(e) {
   return el;
 }
 FWFX.init({ T: TT, big: BIGON, fxq: () => FXQ, haptic, BG, me: () => V ? V.me : 0, center: sideCenter, vfx, countLP, wait, track, skipping: () => SKIP, sfx: (n, o) => { if (!FAST && window.FWSND) FWSND.sfx(n, o); }, duck: (l, s) => window.FWSND && FWSND.duck(l, s) });
-function banner(cls, big, small, ms) { const b = $('#banner'); b.className = cls; b.innerHTML = '<span><b>' + big + '</b>' + (small ? '<small>' + small + '</small>' : '') + '</span>'; void b.offsetWidth; b.classList.add('on'); return wait(ms); }
+function banner(cls, big, small, ms) { const b = $('#banner'); b.className = cls; b.dataset.t = big; b.innerHTML = '<span><b>' + big + '</b>' + (small ? '<small>' + small + '</small>' : '') + '</span>'; void b.offsetWidth; b.classList.add('on'); return wait(ms); }
 /* 落位動效（移植自 Codex 版 Shift Duel 的 landing）：卡片從手牌浮起、邊飛邊翻面、前傾放大後收回落進格子；
    格子下方符文環旋轉、淡光柱，落地瞬間火花與衝擊環。翻面用 2D 壓扁換面，iPhone Safari 也穩定。 */
 function zoneNode(p, zt, i) {
