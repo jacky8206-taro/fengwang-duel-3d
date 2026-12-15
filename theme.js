@@ -123,7 +123,7 @@ function ensureModal() {
     '<div class="modalin lookin">' +
       '<div class="ribbon">場地與卡套外觀</div>' +
       '<div class="dktabs looktabs" id="lookTabs">' +
-        '<button type="button" data-tab="theme" class="on">場地主題（' + THEMES.length + '）</button>' +
+        '<button type="button" data-tab="theme" class="on">3D 場地</button>' +
         '<button type="button" data-tab="sleeve">卡套外觀（' + SLEEVES.length + '）</button>' +
       '</div>' +
       '<div class="lookbody" id="lookBody">' +
@@ -151,8 +151,13 @@ function ensureModal() {
     if (b) setLookTab(b.dataset.tab);
   });
   ov.querySelector('#lookThemes').addEventListener('click', e => {
-    const card = e.target.closest('[data-t]');
-    if (card) apply(card.dataset.t, true);
+    const card = e.target.closest('[data-t3]');
+    if (!card) return;
+    const t = card.dataset.t3, B = window.B3D;
+    if (B && B.theme && B.theme() === t) return;
+    try { localStorage.setItem('fwduel3d-theme', t); } catch (er) { }
+    look3dLabels();
+    if (B && B.setTheme) B.setTheme(t); else location.reload();   // 換 3D 場地要重新載入模型
   });
   ov.querySelector('#lookSleeves').addEventListener('click', e => {
     const card = e.target.closest('[data-s]');
@@ -170,6 +175,15 @@ function populateGallery() {
   const tBox = document.getElementById('lookThemes');
   const sBox = document.getElementById('lookSleeves');
   if (tBox) {
+    // 3D 版：只列 3D 場地（2D 版的平面場地在 3D 盤面不會用到）
+    const T3 = (window.B3D && window.B3D.themes) || { gears: '齒輪城鎮', volcano: '熔岩黑曜' };
+    tBox.innerHTML = Object.keys(T3).map(k =>
+      '<button type="button" class="lkcard tcard t3card" data-t3="' + k + '">' +
+        '<div class="lkthumb"><img class="lk3d" src="pg_thumb_' + k + '.webp" alt="" decoding="async" onerror="this.src=\'' + (k === 'gears' ? 'lob_bg.webp' : 'volcano_bg.webp') + '\'"><em class="lkbadge">使用中</em></div>' +
+        '<span class="lkname">' + T3[k] + '</span>' +
+      '</button>').join('') + '<p class="lk3dnote">換場地後會重新載入一次，讓新的 3D 模型生效。</p>';
+  }
+  if (false) {
     tBox.innerHTML = THEMES.map(([k, label]) =>
       '<button type="button" class="lkcard tcard" data-t="' + k + '">' +
         '<div class="lkthumb">' +
@@ -231,17 +245,20 @@ function closeLook() {
 
 function syncFootSummary() {
   const f = document.getElementById('lookCur');
-  if (f) f.textContent = '目前：' + name(cur) + '・' + sleeveName(curSleeve);
+  const T3 = (window.B3D && window.B3D.themes) || { gears: '齒輪城鎮', volcano: '熔岩黑曜' };
+  if (f) f.textContent = '目前：' + (T3[cur3d()] || '齒輪城鎮') + '・' + sleeveName(curSleeve);
   const s = document.getElementById('lsetLookTxt');
-  if (s) s.textContent = name(cur) + '／' + sleeveName(curSleeve);
+  if (s) s.textContent = (T3[cur3d()] || '齒輪城鎮') + '／' + sleeveName(curSleeve);
   const tb = document.getElementById('lsetLookBg');
-  if (tb) tb.style.backgroundImage = 'url(' + themeAsset(cur, 'bg') + ')';
+  if (tb) tb.style.backgroundImage = 'url(pg_thumb_' + cur3d() + '.webp),url(' + (cur3d() === 'gears' ? 'lob_bg.webp' : 'volcano_bg.webp') + ')';
   const ts = document.getElementById('lsetLookSlv');
   if (ts) ts.style.backgroundImage = 'url(' + sleeveFile(curSleeve) + ')';
 }
 
+function cur3d() { try { return (window.B3D && window.B3D.theme && window.B3D.theme()) || localStorage.getItem('fwduel3d-theme') || 'gears'; } catch (e) { return 'gears'; } }
+function look3dLabels() { const c = cur3d(); document.querySelectorAll('#lookThemes [data-t3]').forEach(b => b.classList.toggle('on', b.dataset.t3 === c)); }
 function labels() {
-  document.querySelectorAll('#lookThemes [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === cur));
+  look3dLabels();
   const g = document.getElementById('bTheme'); if (g) g.textContent = '場景：' + name(cur);
   syncFootSummary();
 }

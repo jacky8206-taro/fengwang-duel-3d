@@ -18,3 +18,18 @@ addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });
 // 離開首頁再回來時，小窗一律收起
 new MutationObserver(() => { if (!lobby.classList.contains('on')) closeAll(); }).observe(lobby, { attributes: true, attributeFilter: ['class'] });
 })();
+/* 功能頁（外觀、圖鑑、排行榜、回放、規則）：右上角加圓形關閉鈕，點了等同按原本的關閉／完成 */
+(function pageClose() {
+  'use strict';
+  const MAP = [['#lookModal', '#lookClose'], ['#galleryModal', '#galClose'], ['#rank', '#rankClose'], ['#replayModal', '#rplClose'], ['#help', '#helpClose']];
+  const deco = () => MAP.forEach(([ov, cl]) => {
+    const o = document.querySelector(ov); if (!o) return;
+    const inner = o.querySelector('.modalin'); if (!inner || inner.querySelector('.pgx')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pgx'; b.setAttribute('aria-label', '關閉'); b.textContent = '✕';
+    b.onclick = () => { const c = document.querySelector(cl); if (c) c.click(); else o.hidden = true; };
+    inner.appendChild(b);
+  });
+  // 這些視窗是點開時才建立的，所以每次有新節點就檢查一次
+  new MutationObserver(deco).observe(document.body, { childList: true });
+  deco();
+})();
