@@ -1598,6 +1598,24 @@ if ($('#b3dMode')) $('#b3dMode').onclick = () => {
   new MutationObserver(upd).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   upd();
 })();
+/* iPhone 橫向：畫面被往下推、上方出現一條空白時，把遊戲畫面對齊實際可見範圍；網址加 ?vp=1 會顯示畫面尺寸資訊，方便查原因 */
+(function vpFix() {
+  const fix = () => {
+    try { if (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop) { window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0; } } catch (e) { }
+    const vv = window.visualViewport, g = $('#game'); if (!vv || !g) return;
+    const off = Math.round(vv.offsetTop), h = Math.round(vv.height);
+    if (dbg) {
+      const r = g.getBoundingClientRect(), c = document.querySelector('#b3d'), cr = c && c.getBoundingClientRect();
+      const sa = k => getComputedStyle(document.documentElement).getPropertyValue(k);
+      dbg.textContent = ['inner ' + innerWidth + '×' + innerHeight, 'vv ' + Math.round(vv.width) + '×' + h + ' off ' + off + ',' + Math.round(vv.offsetLeft), 'screen ' + screen.width + '×' + screen.height, 'client ' + document.documentElement.clientWidth + '×' + document.documentElement.clientHeight, 'scroll ' + scrollY, 'game ' + Math.round(r.top) + ' h' + Math.round(r.height), 'canvas ' + (cr ? Math.round(cr.top) + ' h' + Math.round(cr.height) : '-'), 'standalone ' + (navigator.standalone || matchMedia('(display-mode: standalone)').matches), 'safe ' + sa('--sat') + '/' + sa('--sab') + '/' + sa('--sal') + '/' + sa('--sar')].join('\n');
+    }
+  };
+  let dbg = null;
+  if (/[?&]vp=1/.test(location.search)) { dbg = document.createElement('pre'); dbg.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:999;margin:0;padding:10px 14px;background:rgba(0,0,0,.85);color:#9f9;font:12px/1.5 monospace;border:1px solid #9f9;pointer-events:none'; document.body.appendChild(dbg); document.documentElement.style.setProperty('--sat', 'env(safe-area-inset-top)'); const st = document.createElement('style'); st.textContent = ':root{--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom);--sal:env(safe-area-inset-left);--sar:env(safe-area-inset-right)}'; document.head.appendChild(st); }
+  addEventListener('resize', fix); addEventListener('orientationchange', () => setTimeout(fix, 300)); addEventListener('scroll', fix, { passive: true });
+  if (window.visualViewport) { visualViewport.addEventListener('resize', fix); visualViewport.addEventListener('scroll', fix); }
+  setInterval(fix, 1500); fix();
+})();
 /* 3D 場地主題切換（換主題會重新載入頁面） */
 (function b3dThemeBtn() {
   const after = $('#b3dMode'); if (!after) return;

@@ -939,7 +939,7 @@ function fit() {
   for (const fov of [CAM_FOV]) {
     camera.fov = fov; camera.updateProjectionMatrix();
     for (const polar of [CAM_POLAR]) {
-      for (let tx = -.8; tx <= .81; tx += .2) {
+      for (let tx = 0; tx <= 0; tx += 1) {   // 盤面中央的齒輪圓心固定在畫面正中間
         for (let tz = -.6; tz <= 1.01; tz += .2) {
           let lo = 2, hi = 60;
           place(fov, polar, tx, tz, hi); if (!okAt()) continue;

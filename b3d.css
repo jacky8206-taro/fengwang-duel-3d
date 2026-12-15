@@ -68,3 +68,10 @@ body.b3d.t3d-gears #b3dCap{padding:2px 6px}
 body.b3d.t3d-gears #status,body.b3d.t3d-gears #nsBadge,body.b3d.t3d-gears #skipHint{background:none!important;border-style:solid!important;border-color:transparent!important;border-width:0 18px!important;border-image:url(gg_pill.webp) 0 64 fill / 0 18px stretch!important;border-radius:0!important;color:#ffe9b8}
 body.b3d.t3d-gears #game .btn{border:solid transparent;border-width:10px 20px;border-image:url(gg_btn_primary.webp) 30 60 fill / 10px 20px stretch;background:none;border-radius:0;color:#2a1606;text-shadow:0 1px 0 rgba(255,236,190,.55);box-shadow:none}
 body.b3d.t3d-gears #game .btn.ghost,body.b3d.t3d-gears #game .btn.dark{border-image-source:url(gg_btn_secondary.webp);color:#f3dfb4;text-shadow:0 1px 2px #000}
+/* 設定選單：手機橫向放不下時可以上下滑動；齒輪主題的按鈕維持素材原比例，不被拉扁或拉長 */
+body.b3d #gearMenu{max-height:calc(100dvh - 72px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+body.b3d.land #gearMenu{top:56px;gap:6px;padding:8px;width:min(46vw,300px)}
+body.b3d.t3d-gears #gearMenu{background:none!important;border:solid transparent;border-width:18px;border-image:url(gg_panel_frame.webp) 74 fill / 18px stretch;border-radius:0;box-shadow:none;filter:drop-shadow(0 12px 24px rgba(0,0,0,.7))}
+body.b3d.t3d-gears #gearMenu .btn,body.b3d.t3d-gears #mBtns .btn,body.b3d.t3d-gears #pkBtns .btn{min-height:0;height:44px;padding:0 10px;font-size:14px;letter-spacing:.08em;border-width:11px 22px;border-image-width:11px 22px;line-height:22px;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+body.b3d.t3d-gears.land #gearMenu .btn{height:40px;border-width:10px 20px;border-image-width:10px 20px;font-size:13px}
+body.b3d #gearMenu>*{flex-shrink:0}
