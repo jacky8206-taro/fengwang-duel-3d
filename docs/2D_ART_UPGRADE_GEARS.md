@@ -135,14 +135,60 @@
 
 ---
 
-## 六、2D 版有、但齒輪套件還沒有的元件
+## 六、第八批補齊的素材（原本缺漏的三類）
 
-下面這些如果要統一風格，需要另外請 Codex 用同樣風格補做：
+Codex 第八批已補齊，檔案在 `gears_ui_for_2D.zip` 的 `1_對戰畫面`（三色按鈕）、`5_牌組編輯器圖示`、`2_首頁`（直向背景）與 `6_驗收預覽`。風格與前七批相同。
 
-1. 按鈕顏色：`.btn.teal`／`.btn.pur`（青綠）、`.btn.red`（紅，用在危險操作，例如刪除）、`.btn.blue`。齒輪套件只有黃銅主按鈕和深鐵次按鈕。暫時可以用深鐵次按鈕代替，或用 CSS `filter: hue-rotate()` 調色，但效果較差。
-2. 牌組編輯器圖示：`ic_back`、`ic_filter`、`ic_sort`、`ic_trash`、`ic_save`、`ic_plus`、`ic_minus`、`ic_deck`、`ic_edit`。
-3. 直向首頁背景：`lob_bg.webp` 是橫向構圖。
-4. 2D 版其他 11 套主題各自的錶盤與橫幅：若只套 A 層，這些不用改；若要全部統一成齒輪風格，請改用 B 層全域套用。
+### 6-1 三色按鈕（層級 A，所有主題共用）
+
+| 新檔 | 尺寸 | 取代 2D 舊圖 | 套用的選擇器 | 說明 |
+|---|---|---|---|---|
+| `gg_btn_teal.webp` | 600×120 | `btn_teal.webp` | `.btn.teal`、`.btn.pur`（2D 版目前沒有紫色圖，可暫用青綠） | 深青綠面板、黃銅邊 |
+| `gg_btn_red.webp` | 600×120 | `btn_red.webp` | `.btn.red`（刪除、放棄等危險操作） | 暗紅銅面板、黃銅邊 |
+| `gg_btn_blue.webp` | 600×120 | `btn_blue.webp` | `.btn.blue` | 鋼藍面板、黃銅邊 |
+
+切法與 `gg_btn_primary`、`gg_btn_secondary` 完全相同：`border-image-slice: 30 60 30 60 fill`，文字區在左右各 60px 之間。2D 的 `style.css` 目前是 `--bi:url(btn_xxx.webp)` 加 `border-image: var(--bi) 0 62 fill / 0 var(--bw,18px) stretch`，要一起改成 `30 60 30 60 fill`，並依按鈕高度調整 `--bw`（邊寬 = 60 × 按鈕高 / 120）。
+
+### 6-2 小圖示（層級 A）
+
+圓形黃銅齒輪座加浮雕符號。全部 256×256，透明背景。2D 舊圖是 160px 左右，用 `background-size: contain` 縮小即可，縮到 40px 仍可辨識。
+
+| 新檔 | 取代 2D 舊圖 | 套用的 class |
+|---|---|---|
+| `gg_ic_back.webp` | `ic_back.webp` | `.ic-back` |
+| `gg_ic_search.webp` | `ic_search.webp` | `.ic-search` |
+| `gg_ic_filter.webp` | `ic_filter.webp` | `.ic-filter` |
+| `gg_ic_sort.webp` | `ic_sort.webp` | `.ic-sort` |
+| `gg_ic_trash.webp`（帶暗紅） | `ic_trash.webp` | `.ic-trash` |
+| `gg_ic_save.webp`（帶暗青綠） | `ic_save.webp` | `.ic-save` |
+| `gg_ic_plus.webp` | `ic_plus.webp` | `.ic-plus` |
+| `gg_ic_minus.webp` | `ic_minus.webp` | `.ic-minus` |
+| `gg_ic_deck.webp` | `ic_deck.webp` | `.ic-deck` |
+| `gg_ic_edit.webp` | `ic_edit.webp` | `.ic-edit` |
+
+`ic_menu`、`ic_info`、`ic_log`、`ic_close` 這四個在前面批次已有對應圖（`gg_btn_menu`、`gg_btn_info`、`gg_btn_log`、`pg_close`），不在這批。
+
+### 6-3 直向首頁背景（層級 B：只在齒輪城鎮主題）
+
+| 新檔 | 尺寸 | 用途 |
+|---|---|---|
+| `lob_bg_p.webp` | 1206×2622（3 倍，比例 0.46） | 2D 版直向首頁背景（`#bg` 在首頁時）。橫向與電腦版繼續用 `lob_bg.webp`。 |
+
+背景不含標誌、文字、按鈕、角色。分區（以畫面高度計）：
+
+| 區域 | 範圍 | 放什麼 |
+|---|---|---|
+| 頂端功能列 | 0–7% | 姓名牌（`lob_nameplate`）與六個功能圖示（`lob_ic_*`） |
+| 標誌區 | 7–22% | 「封王決鬥」標誌 `ui_logo.webp`（不可改動）與副標 `lob_ver.webp` |
+| 角色區 | 22–58% | 五人公仔 `lob_chibi.webp`＋`lob_chibi_shadow.webp`，腳下平台約在 56% |
+| 按鈕區 | 58–92% | 四顆主按鈕 `lob_btn_solo/online/deck/tutor`，寬約畫面 66%，置中 |
+| 牌組列 | 92–100% | `lob_deckbar.webp` |
+
+合成示意在 `6_驗收預覽/preview_lobby_portrait.jpg`（Codex 做的）。頁面在 402×874 pt 下不捲動。尚未用實機驗證圓角與動態島。
+
+### 6-4 仍然沒有的
+
+2D 版其他 11 套主題各自的錶盤與橫幅：若只套 A 層，這些不用改；若要全部統一成齒輪風格，請改用 B 層全域套用。
 
 ---
 
@@ -160,3 +206,30 @@
    - 卡片資訊的卡名在卡名槽內、屬性字在右上圓座內。
    - 帶字橫幅的文字沒有重複疊上。
 6. 推送前執行 2D 版的 Service Worker 清單更新，並更新 `index.html` 裡 CSS 的 `?v=` 版本號。
+
+
+---
+
+## 八、Gemini 待辦清單（含直向首頁的兩項調整）
+
+使用者看過 Codex 的直向首頁合成圖（`6_驗收預覽/preview_lobby_portrait.jpg`）後，要求以下兩項調整，**請在套用直向首頁時一起做**。兩項只針對 2D 版直向首頁，不影響 3D 版首頁。
+
+| # | 項目 | 現況（合成圖量測） | 建議目標 |
+|---|---|---|---|
+| 1 | **縮小五人公仔** | 公仔群寬約佔畫面寬 78%，頭頂約在 23% 高度，副標與公仔頭部幾乎相接 | 縮到原本的約 80%（約佔畫面寬 62～65%），腳下平台仍對準約 56% 高度，水平置中。頭頂約落在 30% 左右，讓副標與公仔之間留出呼吸空間。縮小後兩側會露出更多街景，屬正常 |
+| 2 | **「封王決鬥」標誌與「老機台全面啟動」副標更靠近** | 標誌底部約 15.6%，副標頂部約 17%，中間有約 11pt 的縫 | 把副標往上移約 12～16pt，讓副標頂部貼住標誌底部裝飾，間距 0～4pt。兩者保持水平置中。`ui_logo.webp` 與 `lob_ver.webp` 都只能等比縮放與移動，不可重畫、改色、裁切 |
+
+調整後請在 402×874 pt 檢查：頁面不上下捲動、標誌不碰到頂端功能列、副標不蓋住公仔頭部、四顆按鈕仍在 58–92%。
+
+### 完整待辦
+
+1. 先跟使用者確認 2D 版基準版本（目前以 12/11 版為準，Antigravity 本機副本在 `Desktop\封王決鬥-網站檔案-V2.7.2`）。
+2. 把 `gears_ui_for_2D.zip` 的檔案放到 2D 網站根目錄。
+3. 層級 A（全主題共用）：按鈕、名牌、面板、圖示、卡片資訊框等，直接取代對應舊圖。含第八批的三色按鈕與十個小圖示。
+4. 層級 B（只在齒輪城鎮主題）：階段錶盤、帶字橫幅、先後攻硬幣、卡背、直向首頁背景 `lob_bg_p.webp`。
+5. 直向首頁排版照第六節分區，並做上表兩項調整。
+6. 新增 `gears_ui.css`（在 `style.css`、`theme.css` 之後載入）。
+7. 三色按鈕的 `border-image` 改為 `30 60 30 60 fill`（見 6-1）。
+8. 用手機直向、橫向與電腦三種尺寸檢查；文字不超出框、卡名在卡名槽內、帶字橫幅不重複疊字。
+9. 推送前執行 2D 版 Service Worker 清單更新，並更新 `index.html` 裡 CSS 的 `?v=`。
+10. 不要直接推 2D 版正式 repo，先讓使用者確認。
