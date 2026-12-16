@@ -45,7 +45,7 @@
 | `gg_hex.webp`（180×242） | `ui_hex.webp` | `.hex`、`.plate.opp .hex` | 六角頭像框，中間留給頭像或單字（「決」「封」） | A |
 | `gg_panel_frame.webp`（640×331） | `ui_panel.webp`、`ui_panel_frame.webp` | `.modalin`、`#inspect`、`#inspect::after`、`.dkpanel`、`#gearMenu`、`#chainSheet .cs-box` | 九宮格 `border-image: url(gg_panel_frame.webp) 74 fill / 22px stretch`；邊寬依框的大小調整（18～30px） | A |
 | `gg_btn_primary.webp`（600×120） | `btn_gold.webp` | `.btn` | `border-image: url(gg_btn_primary.webp) 30 60 fill / 10px 20px stretch`，並加 `box-sizing: border-box`，否則按鈕會變高、超出框外。文字顏色 `#fff3cf` 加深色陰影 | A |
-| `gg_btn_secondary.webp`（600×120） | `btn_dark.webp`、`btn_blue.webp` | `.btn.dark`、`.btn.ghost`、`.btn.blue` | 同上切法。2D 版還有 `.btn.teal`、`.btn.pur`、`.btn.red`，齒輪套件**沒有對應顏色**，見第六節 | A |
+| `gg_btn_secondary.webp`（600×120） | `btn_dark.webp`、`btn_blue.webp` | `.btn.dark`、`.btn.ghost`、`.btn.blue` | 同上切法。2D 版還有 `.btn.teal`、`.btn.pur`、`.btn.red`，對應的青綠、紅、藍三色按鈕在第八批補齊，見 6-1 | A |
 | `gg_btn_menu.webp`（160×165） | `ic_menu.webp` | `#gear`、`.ic-menu` | 選單鈕，整張等比 | A |
 | `gg_btn_info.webp`（160×164） | `ic_info.webp` | `#bInfo`、`.ic-info` | 卡片資訊鈕 | A |
 | `gg_btn_log.webp`（160×164） | `ic_log.webp` | `#bLog`、`.ic-log` | 對戰紀錄鈕 | A |
