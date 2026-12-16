@@ -1,0 +1,162 @@
+# 3D 版齒輪城鎮美術素材：套用到 2D 版的對照表（給 Gemini）
+
+整理日期：2026-12-16
+
+## 這份文件做什麼
+
+- 列出 3D 版（`fengwang-duel-3d`）用 Blender 建模重做的美術素材裡，哪些可以直接拿去升級 2D 正式版（`fengwang-duel`）的美術風格。
+- 說明每個素材要套在 2D 版的哪個區塊（CSS 選擇器），以及要取代 2D 版的哪個舊圖檔。
+
+## 素材從哪裡拿
+
+| 來源 | 位置 |
+|---|---|
+| 3D 版 repo 根目錄 | `gg_*.webp`、`lob_*.webp`、`pg_*.webp`、`fx3_*.webp`（https://github.com/jacky8206-taro/fengwang-duel-3d） |
+| 打包好的壓縮檔 | `gears_ui_for_2D.zip`（與本文件一起提供；資料夾分類與下面各節相同） |
+| 3D 版的 CSS 寫法 | `b3d.css`、`lobby3d.css`、`pages3d.css`（九宮格切邊與顯示尺寸可直接照抄） |
+| 製作規格 | `docs/THEME3D_STANDARD.md` 第 10～13 節（每張圖的尺寸、切邊、用途） |
+
+所有素材都是透明背景 WebP，**圖上沒有文字**；文字一律由網頁疊上去。唯一的例外是三張回合橫幅，文字已經做在圖裡。
+
+---
+
+## 一、先決定套用方式（請先跟使用者確認）
+
+2D 版有 12 套場地主題。目前每套主題各自有 `*_medal`（階段錶盤）、`*_banner`（回合橫幅）、`*_pad`（格位底座）、`*_board`、`*_bg`；其他介面（按鈕、名牌、面板、圖示）則全部主題共用一套 `ui_*`。
+
+建議分成兩層：
+
+| 層級 | 套用範圍 | 包含 |
+|---|---|---|
+| **A. 全域介面** | 所有主題共用，直接取代 `ui_*`、`btn_*`、`ic_*` | 面板框、名牌、六角頭像框、按鈕、圖示、卡片資訊框、說明框、狀態標籤、行動按鈕、功能頁元件 |
+| **B. 齒輪主題專用** | 只在 `body.theme-gears` 時套用 | 階段錶盤、帶字回合橫幅、先後攻硬幣、卡背、出勤／魔法／陷阱特效圖 |
+
+理由：A 層的元件是深色鐵板配黃銅邊，跟各主題都搭得上。B 層齒輪造型太明顯，放在冰原、森林等主題會不協調。
+
+如果使用者想讓 2D 版整體統一成齒輪風格，B 層也可以改成全域套用。
+
+---
+
+## 二、對戰畫面
+
+| 新素材（尺寸 px） | 取代 2D 舊檔 | 套用選擇器（2D `style.css`） | 套用方式與注意事項 | 層級 |
+|---|---|---|---|---|
+| `gg_plate.webp`（720×103） | `ui_plate.webp` | `.pbody`、`.plate.opp .pbody::before` | 名牌底板，整張等比。左端接六角頭像框 | A |
+| `gg_hex.webp`（180×242） | `ui_hex.webp` | `.hex`、`.plate.opp .hex` | 六角頭像框，中間留給頭像或單字（「決」「封」） | A |
+| `gg_panel_frame.webp`（640×331） | `ui_panel.webp`、`ui_panel_frame.webp` | `.modalin`、`#inspect`、`#inspect::after`、`.dkpanel`、`#gearMenu`、`#chainSheet .cs-box` | 九宮格 `border-image: url(gg_panel_frame.webp) 74 fill / 22px stretch`；邊寬依框的大小調整（18～30px） | A |
+| `gg_btn_primary.webp`（600×120） | `btn_gold.webp` | `.btn` | `border-image: url(gg_btn_primary.webp) 30 60 fill / 10px 20px stretch`，並加 `box-sizing: border-box`，否則按鈕會變高、超出框外。文字顏色 `#fff3cf` 加深色陰影 | A |
+| `gg_btn_secondary.webp`（600×120） | `btn_dark.webp`、`btn_blue.webp` | `.btn.dark`、`.btn.ghost`、`.btn.blue` | 同上切法。2D 版還有 `.btn.teal`、`.btn.pur`、`.btn.red`，齒輪套件**沒有對應顏色**，見第六節 | A |
+| `gg_btn_menu.webp`（160×165） | `ic_menu.webp` | `#gear`、`.ic-menu` | 選單鈕，整張等比 | A |
+| `gg_btn_info.webp`（160×164） | `ic_info.webp` | `#bInfo`、`.ic-info` | 卡片資訊鈕 | A |
+| `gg_btn_log.webp`（160×164） | `ic_log.webp` | `#bLog`、`.ic-log` | 對戰紀錄鈕 | A |
+| `gg_round.webp`（128×130） | `ui_btn.webp` | `.rbtn`、`#chainSheet .cs-tog` | 表情與收合用的空白圓鈕底座 | A |
+| `gg_act_sum.webp`（256×256） | `ui_btn_sum.webp` | `.actbtn.act-sum .actico` | 出勤。要一併拿掉 `.actico` 原本的放射漸層與邊框 | A |
+| `gg_act_set.webp` | `ui_btn_set.webp` | `.actbtn.act-set .actico` | 蓋放 | A |
+| `gg_act_eff.webp` | `ui_btn_act.webp` | `.actbtn.act-eff .actico`、`.actbtn.act-btn .actico` | 發動效果 | A |
+| `gg_act_atk.webp` | `ui_btn_atk.webp` | `.actbtn.act-atk .actico` | 攻擊 | A |
+| `gg_act_flip.webp` | `ui_btn_flip.webp` | `.actbtn.act-flip .actico` | 反轉出勤 | A |
+| `gg_act_pos.webp` | `ui_btn_pos.webp` | `.actbtn.act-pos .actico` | 改變表示形式 | A |
+| `gg_cardinfo_frame.webp`（800×573） | （2D 原本用 CSS 畫） | `#cardTip` | `border-image: url(gg_cardinfo_frame.webp) 150 140 40 40 fill / 62px 54px 16px 16px stretch`。卡名要對齊上方卡名槽：`.ct-hd{left:46px;right:-6px;padding-left:10px}`；屬性字要放進右上圓座：`.ct-attr{right:-30px;top:-2px;width:34px;height:34px}`。卡名一律仿金漸層，不要依卡種變綠色、粉紅色 | A |
+| `gg_icon_atk.webp`（48×128）、`gg_icon_def.webp`（89×128） | （2D 用文字） | `#cardTip .st-atk i`、`#cardTip .st-def i` | 攻擊力長劍、守備力盾牌圖示。2D 版若沒有 `.st-atk` 結構，要在卡片資訊的攻守數字前加 `<i>` | A |
+| `gg_box.webp`（512×256） | （CSS） | `#oppSay`、`#bubble` | 對手發話框、行動按鈕底框。`border-image: url(gg_box.webp) 56 fill / 14px stretch` | A |
+| `gg_pill.webp`（512×128） | （CSS） | `#status`、`#nsBadge`、`#skipHint` | 單行狀態標籤。`border-image: url(gg_pill.webp) 0 64 fill / 0 18px stretch` | A |
+| `gg_title_bar.webp`（1000×130） | `title_bar.webp` | `.ribbon`、`.dktitle` | 標題緞帶。`border-image-slice: 0 46 0 136 fill` | A |
+| `gg_cancel.webp`（420×154） | `btn_dark.webp` | `.pht-cancel` | 階段選單的「取消」底圖 | A |
+| `gg_bar.webp`（640×37） | （CSS） | `.pht-node:not(:last-child)::after` | 階段選單節點之間的連接條 | A |
+| `gg_chain_badge.webp`（256×256） | （CSS） | 連鎖編號徽章 | 2D 版若有連鎖數字圓標，可換成這張；中間深色留給數字 | A |
+| `gg_medal.webp`（512×512） | `ui_medal.webp`、`gears_medal.webp` | `#phaseBtn`（含 `.opp`、`.ready`） | 階段錶盤，內圓留三行字 | B |
+| `gg_banner_myturn.webp`（1600×280） | `ui_banner.webp`、`gears_banner.webp` | `#banner` 顯示「你的回合」時 | **字已做在圖裡**：整張等比顯示，把原本的文字藏起來。3D 版做法：`banner()` 在 `#banner` 加上 `data-t="你的回合"`，CSS 用 `#banner[data-t="你的回合"] span` 換圖 | B |
+| `gg_banner_oppturn.webp` | 同上 | `#banner` 顯示「對手的回合」時 | 紅銅色版 | B |
+| `gg_banner_start.webp` | 同上 | `#banner` 顯示「決鬥開始」時 | 最亮的金色版 | B |
+| `gg_banner.webp`（1600×280） | `ui_banner.webp` | 其他文字的 `#banner span` | 沒有字的版本，給其他橫幅文字用。`border-image: url(gg_banner.webp) 0 260 fill / 0 clamp(48px,9vw,120px) stretch` | B |
+| `gg_coin_head.webp`、`gg_coin_tail.webp`（320×320） | `ui_coin_head.webp`、`ui_coin_tail.webp` | `.cf.front`、`.cf.back`、`.rpsbtn[data-rps="0"] i`、`.rpsbtn[data-rps="1"] i` | 先後攻硬幣正反面 | B |
+| `gg_sleeve.webp`（560×816） | 預設卡背 `c00.webp` | 卡背 | 可當成一款新卡套「齒輪城鎮」加進外觀的卡套清單，不要直接蓋掉預設卡背 | B |
+
+**3D 版不能直接拿到 2D 版用的素材**：
+
+- 格位底座、盤面、背景：2D 版的 `gears_pad_*`、`gears_board`、`gears_bg` 是平面俯視圖。3D 版的盤面是 3D 模型（`g3d_gears_*.glb`），格位也不一樣，所以不適用。
+- 3D 牌堆底座：`g3d_gears_trays.glb` 是 3D 模型，2D 版沒辦法用。
+
+---
+
+## 三、首頁（2D 版首頁可直向）
+
+| 新素材（尺寸 px） | 套用位置 | 注意事項 | 層級 |
+|---|---|---|---|
+| `lob_btn_solo.webp`、`lob_btn_online.webp`、`lob_btn_deck.webp`、`lob_btn_tutor.webp`（各 1200×200） | 首頁主按鈕：電腦練習（`#bAI` 或包它的按鈕）、連線對戰、編輯牌組（`#bDeck`）、新手教學（`#bTutor`） | 寬高比 6:1，整張等比。左邊 22% 是圖示，文字要放在中間約 22%～78% 的區域，右邊是雙箭頭。2D 版的首頁結構跟 3D 版不同，要先決定按鈕怎麼排 | A |
+| `lob_ic_rank.webp`、`lob_ic_replay.webp`、`lob_ic_gallery.webp`、`lob_ic_look.webp`、`lob_ic_help.webp`、`lob_ic_set.webp`（各 160×160） | `.ltools` 裡的 `#bRank`、`#bReplay`、`#bGallery`、`#bLook`、`#bHelp`、`#bLSet` | 3D 版做法：按鈕上方用 `::before` 放圖示，下方放文字（見 `lobby3d.css`） | A |
+| `lob_crest.webp`（240×260） | 玩家暱稱旁的徽章 | 六角王冠徽章 | A |
+| `lob_nameplate.webp`（900×160） | 玩家名牌底板 | 九宮格 `0 80 0 120`，或依實際比例整張拉伸 | A |
+| `lob_deckbar.webp`（1000×150） | `.deckrow`（使用牌組列） | 左端是卡片圖示，右端預留「代碼」按鈕位置 | A |
+| `lob_ver.webp`（900×300） | LOGO 下方的版本副標 | 「老機台全面啟動・齒輪街決戰」，字已做在圖裡。**`ui_logo.webp` 本身不能改** | A |
+| `lob_chibi.webp`＋`lob_chibi_shadow.webp`（各 1280×1120） | 首頁右側或下方的角色群像（取代 `orbit.js` 的環繞立繪） | 先放陰影再放群像，兩張同大小、同位置疊合。直向手機可放在選單下方或縮小放在背景 | A |
+| `lob_bg.webp`（2400×1104） | 首頁背景 `#bg`（首頁時） | **橫向構圖**，直向手機會被裁掉兩側。只建議在橫向或電腦版使用，直向版沿用原本的背景，或另外請 Codex 算直向版 | B |
+| `gg_pill.webp` | 右下角暱稱＋Google 登入條 | 同對戰畫面切法 | A |
+
+---
+
+## 四、功能頁（外觀、圖鑑、排行榜、回放、規則、牌組編輯器）
+
+| 新素材（尺寸 px） | 取代 2D 舊檔 | 套用選擇器 | 注意事項 | 層級 |
+|---|---|---|---|---|
+| `pg_title.webp`（1000×130） | `title_bar.webp` | 各頁的 `.ribbon`、牌組編輯器 `.dktitle` | 頁面標題牌。九宮格 `0 170 0 170 fill`。標題文字用實色金字（`#f6dc98`）加深色陰影；不要用漸層裁字，會被底圖蓋掉 | A |
+| `pg_close.webp`（128×128） | `ic_close.webp` | `.x`、`.ic-close`、各頁右上角關閉鈕 | 齒輪圓框＋立體叉叉 | A |
+| `pg_tab.webp`、`pg_tab_on.webp`（各 440×110） | `tab_off.webp`、`tab_on.webp` | `.dktabs button`、`.dktabs button.on` | 分頁按鈕（一般／選中）。左側有圓座，文字左邊要留約 36px。3D 版直排使用，2D 版橫排也可以 | A |
+| `pg_row.webp`（1400×120） | （CSS） | 排行榜 `.rrow`、回放清單列 | 九宮格 `0 90 0 140 fill`。左端圓座放名次或播放鍵 | A |
+| `pg_medal_1.webp`、`pg_medal_2.webp`、`pg_medal_3.webp`（各 128×128） | （CSS） | 排行榜前三名 `.rrow:nth-child(1..3) .rno` | 金、銀、銅獎章，名次數字疊在中間 | A |
+| `pg_cardslot.webp`（300×420） | `deck_slot.webp` | 圖鑑卡片 `.galimg::after`、牌組編輯器卡槽 `.dkmain` 的卡片外框 | 中間透明，比例跟卡片一樣，四邊各外擴約 5% | A |
+| `pg_search.webp`（800×90） | `input_frame.webp`、`ic_search.webp` | 搜尋框：圖鑑 `#galQ`、牌組編輯器 `#dkQ`；也可用在 `.fld input`、`.joinrow input` | 九宮格 `0 40 0 90 fill`，左端內建放大鏡，輸入文字左邊要留空間 | A |
+| `pg_chip.webp`、`pg_chip_on.webp`（各 300×90） | （CSS） | 圖鑑的篩選鈕 `.galsub button`、牌組編輯器的類型篩選 | 一般／選中 | A |
+| `pg_play.webp`（128×128） | （CSS） | 回放清單的播放鍵 | 齒輪框＋三角形 | A |
+| `pg_empty.webp`（480×320） | （無） | 清單沒有資料時的插圖（回放、排行榜未登入） | 放在提示文字上方 | A |
+| `gg_panel_frame.webp` | `ui_panel.webp` | 各頁的 `.modalin`、首頁設定面板 `.lset` | 同對戰畫面 | A |
+
+**不能用在 2D 版**：`pg_thumb_gears.webp`、`pg_thumb_volcano.webp` 是 3D 場地的縮圖。
+
+---
+
+## 五、特效素材（給 2D 版的特效系統，例如 V2.7 的 PixiJS）
+
+| 新素材（尺寸 px） | 內容 | 2D 可用在 |
+|---|---|---|
+| `gg_fx_summon.webp`、`gg_fx_spell.webp`、`gg_fx_trap.webp`（各 512×512） | 出勤、魔法、陷阱的法陣（白到淡金，可染色） | 出勤、發動時卡片底下的法陣 |
+| `gg_fx_ring.webp`（512×512） | 齒環衝擊波 | 落地、命中衝擊波 |
+| `gg_fx_pillar.webp`（256×1024） | 光柱 | 大型出勤光柱 |
+| `gg_fx_particles.webp`（512×512，2×2 格） | 火花、蒸汽、齒輪、螺絲粒子 | 粒子系統 |
+| `gg_fx_zone.webp`（256×352） | 可選格位的齒輪框 | 可放置格位的提示框 |
+| `fx3_explo.webp`（2048×2048，8×8 共 64 格） | 火焰爆炸序列圖 | 命中爆炸（從左上往右讀，每格 256） |
+| `fx3_smoke.webp`（1536×1536，6×6 共 36 格） | 黑煙序列圖 | 爆炸後的煙 |
+| `fx3_slash.webp`（1024×256，左右無縫） | 流動火焰帶 | 火焰斬擊軌跡（橫向捲動貼圖） |
+| `fx3_frost.webp`（768×768） | 冰霜裂紋 | 水屬性命中地面 |
+| `fx3_vortex.webp`（512×512） | 漩渦能量紋 | 闇屬性命中（旋轉） |
+| `fx3_spark.webp`（256×256） | 十字星芒 | 閃電命中點、亮點 |
+
+特效圖都是白色或原色。要染色請用相乘或加色混合，不要把深色底烘進去。3D 版依屬性分配：地＝火焰，光＝雷電，水＝冰，闇＝暗影。
+
+---
+
+## 六、2D 版有、但齒輪套件還沒有的元件
+
+下面這些如果要統一風格，需要另外請 Codex 用同樣風格補做：
+
+1. 按鈕顏色：`.btn.teal`／`.btn.pur`（青綠）、`.btn.red`（紅，用在危險操作，例如刪除）、`.btn.blue`。齒輪套件只有黃銅主按鈕和深鐵次按鈕。暫時可以用深鐵次按鈕代替，或用 CSS `filter: hue-rotate()` 調色，但效果較差。
+2. 牌組編輯器圖示：`ic_back`、`ic_filter`、`ic_sort`、`ic_trash`、`ic_save`、`ic_plus`、`ic_minus`、`ic_deck`、`ic_edit`。
+3. 直向首頁背景：`lob_bg.webp` 是橫向構圖。
+4. 2D 版其他 11 套主題各自的錶盤與橫幅：若只套 A 層，這些不用改；若要全部統一成齒輪風格，請改用 B 層全域套用。
+
+---
+
+## 七、建議的套用步驟（給 Gemini）
+
+1. 以使用者指定的 2D 版本為基準。目前正式版以 12/11 版為準，Antigravity 本機副本在 `Desktop\封王決鬥-網站檔案-V2.7.2`。開始前先跟使用者確認基準版本。
+2. 把 `gears_ui_for_2D.zip` 的檔案放到 2D 網站根目錄。
+3. 新增一個 `gears_ui.css`，放在 `style.css` 和 `theme.css` 之後載入：
+   - A 層規則直接寫選擇器。
+   - B 層規則前面加 `body.theme-gears`。
+   - 九宮格與尺寸可參考 3D 版 `b3d.css` 第 45～109 行（齒輪城鎮介面、第三批）與第 136～142 行（連鎖確認框），把 `body.b3d.t3d-gears` 前綴拿掉（A 層）或換成 `body.theme-gears`（B 層）。
+4. 只換圖、不改版面結構，避免動到 2D 版的點擊流程。
+5. 用手機直向、橫向和電腦三種尺寸檢查：
+   - 按鈕文字不超出框。
+   - 卡片資訊的卡名在卡名槽內、屬性字在右上圓座內。
+   - 帶字橫幅的文字沒有重複疊上。
+6. 推送前執行 2D 版的 Service Worker 清單更新，並更新 `index.html` 裡 CSS 的 `?v=` 版本號。
